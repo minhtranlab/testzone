@@ -220,7 +220,8 @@ function classData_(cls, opts) {
       var s = chosen[m.code], r = resp[m.code] && resp[m.code][q.qid];
       if (!s || scopePartsOf_(s, allParts).indexOf(q.part) < 0 || !r) { o.cells[m.code] = { st: 'none' }; return; }
       var p = String(r.profile), st = qStatus_(p), ta = taOf_(r);
-      o.cells[m.code] = { st: st, a: answerText_(r.final_answer), b: qBadge_(p), p: p, ta: ta === null ? null : Math.round(ta), tot: Math.round(Number(r.time_total_sec) || 0) };
+      o.cells[m.code] = { st: st, a: answerText_(r.final_answer), b: qBadge_(p), p: p, ta: ta === null ? null : Math.round(ta), tot: Math.round(Number(r.time_total_sec) || 0), sid: String(s.session_id) };
+      var mk = mistakeOf_(r); if (mk) o.cells[m.code].mt = mk; // #53 the teacher's tag
       var lf = Number(r.left_sec) || 0; // #44; #46: only a leave ≥ leave_flag_sec
       if (lf > 0 && longQ[m.code] && longQ[m.code][q.qid]) { o.cells[m.code].left = Math.round(lf); if (/LEFT_THEN_RIGHT/.test(String(r.flags || ''))) o.cells[m.code].lf = true; }
       o.taken++;
@@ -281,12 +282,12 @@ function teacherClassReview(code, classId, opts) {
   var qs = fd.questions.filter(function (q) { return want[q.qid]; }).map(function (q) {
     var w = want[q.qid], o = clientQuestion_(q);
     o.answer = ''; o.status = 'class'; o.code = w.code;
-    o.members = d.members.map(function (m) { var c = w.cells[m.code] || { st: 'none' }; return { name: m.name, st: c.st, a: c.a || '', b: c.b || '', ta: c.ta, tot: c.tot, left: c.left, lf: !!c.lf }; });
+    o.members = d.members.map(function (m) { var c = w.cells[m.code] || { st: 'none' }; return { name: m.name, code: m.code, sid: c.sid || '', st: c.st, a: c.a || '', b: c.b || '', ta: c.ta, tot: c.tot, left: c.left, lf: !!c.lf, mt: c.mt || null }; });
     return o;
   });
   addSkills_(d.form_id, qs); // "Nonlinear functions (P.C)" on the question bar
   var keys = {}; fd.questions.forEach(function (q) { if (want[q.qid]) keys[q.qid] = keyShow_(q); }); // #52: SPR = typeable forms // #46: Show answer with no wait
-  return { ok: true, answer_keys: keys, class_id: d.class_id, class_name: d.name, form_id: d.form_id, title: formTitle_(prof, d.form_id), parts: parts, questions: qs,
+  return { ok: true, answer_keys: keys, mistake_types: mistakeTypes_(), class_id: d.class_id, class_name: d.name, form_id: d.form_id, title: formTitle_(prof, d.form_id), parts: parts, questions: qs,
            question_font: prof.question_font || '', reference_sheet: prof.reference_sheet || '', reference_html: prof.reference_html || '',
            annotate_label: prof.annotate_label || '', settings: { desmos_api_key: desmosKey_() } };
 }

@@ -65,7 +65,9 @@ var EXPECTED_HEADERS = {
               // #40: time until the final answer was chosen (blank = no answer); rushed / slow / pace use it
               'time_to_answer_sec',
               // #44: seconds away from the test window while on this question (blank = no data)
-              'left_sec'],
+              'left_sec',
+              // #53: the teacher's mistake type (go-over screen; wrong / blank answers only)
+              'mistake_type', 'mistake_note', 'tagged_by', 'tagged_at'],
   Events: ['session_id', 'part', 't_ms', 'qid', 'type', 'value', 'logged_at'],
   Questions: ['qid', 'form_id', 'part', 'display_no', 'orig_no', 'key', 'unit', 'topic', 'topic_name', 'topic2', 'practice',
               'representation', 'difficulty', 'tag_status',

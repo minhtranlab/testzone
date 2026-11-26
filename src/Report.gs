@@ -230,7 +230,7 @@ function analyse_(session, rows, S, studentName) {
   var wrongList = qs.filter(function (q) { return !isRightP_(q.p); }).map(function (q) {
     var note = q.pattern === 'R→W' ? 'Chose the right answer, then changed it' : q.flags.indexOf('ELIM_KEY') >= 0 ? 'Crossed out the right answer' :
                q.flags.indexOf('GUESS_LIKELY') >= 0 ? 'Probably a guess' : q.pattern === 'cleared' ? 'Answered, then cleared' : '';
-    return { part: q.part, no: q.no, topic: q.topic, name: q.name, type: types[q.p] ? types[q.p].t : q.p, s: q.s, ta: q.ta, blank: q.p === 'BLANK', note: note };
+    return { qid: q.qid, part: q.part, no: q.no, topic: q.topic, name: q.name, type: types[q.p] ? types[q.p].t : q.p, s: q.s, ta: q.ta, blank: q.p === 'BLANK', note: note };
   });
   // timing sentence (also the Student_Report timing_pattern)
   var answeredQs = qs.filter(function (q) { return q.p !== 'BLANK'; });

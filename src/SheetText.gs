@@ -167,6 +167,10 @@ var DICTIONARY_ROWS_ = [
   ['Responses', 'tutor_note', 'Teacher note (the only column to edit)', ''],
   ['Responses', 'time_to_answer_sec', 'Time to final answer: time on the question until the final answer was chosen (every visit up to then; a later visit only if it changed the answer; not the time after the final answer, not the Review page). Empty = blank. Rushed / Slow / pace_ratio use this time', '96'],
   ['Responses', 'left_sec', 'Seconds the student was away from the test window while on this question (blank = no data)', '65'],
+  ['Responses', 'mistake_type', 'Mistake type the teacher picked on the go-over screen (wrong / blank answers; list = Settings mistake_types). Students see it on their result page', 'Careless Calculation'],
+  ['Responses', 'mistake_note', 'Short note with the mistake type (optional)', 'sign error'],
+  ['Responses', 'tagged_by', 'teacher = set on the go-over screen', 'teacher'],
+  ['Responses', 'tagged_at', 'When the mistake type was set', '2026-11-26 20:15'],
   ['Events', 'session_id', 'Attempt id', ''],
   ['Events', 'part', 'Part / module', 'A'],
   ['Events', 't_ms', 'Milliseconds since the part started', '65230'],
@@ -235,6 +239,7 @@ var SETTINGS_MEANING_ = {
   valid_min_time_ratio: 'Not reliable if the time used < this × the test time (SAT: per section)',
   valid_quick_ratio: 'Not reliable if ≥ this share of the answers took < guess_min_time_sec',
   valid_blank_ratio: 'Not used since v1.15.1 (#46): blank questions no longer make an attempt "not reliable"; they count as wrong',
+  mistake_types: 'Mistake types for the teacher\'s go-over screen, separated by ";" (order = the select\'s order and the keys 1–7). Students see them on their result page',
   lucky_guess_sec: 'Result page: a right answer with a time to answer under this many seconds is listed as "Could be a lucky guess" (not Standard English Conventions skills)',
   leave_flag_sec: 'Teacher pages: only leaves of the test window this long (seconds) count in "Left the test" and for ⚠; shorter ones are listed in grey',
   unit_slow_ratio: 'A unit / domain with ≥ this share of slow questions = Slow',
@@ -277,6 +282,7 @@ var SETTINGS_NEW_ROWS_ = [['teacher_code', ''],
   ['integrity_toast', 'Yes'],
   ['leave_flag_sec', '20'], // #46
   ['lucky_guess_sec', '5'], // #48
+  ['mistake_types', "Concept Gap; Didn't Understand The Question; Misread A Detail; Careless Calculation; Wrong Input/Format; Others; Not A Mistake"], // #53
   ['practice_mode CAS.WIC', 'Vocabulary'],
   ['practice_mode CAS.TSP', 'Text Structure & Purpose'],
   ['practice_mode CAS.CTC', 'Cross-Text Connections'],

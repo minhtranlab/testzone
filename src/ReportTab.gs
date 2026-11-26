@@ -289,9 +289,13 @@ function renderReport_(sh, sessionId) {
     heading('Wrong and blank answers (' + a.wrong.length + ')');
     if (!a.wrong.length) para('No wrong or blank answers.');
     else {
-      add(['Question', a.sat ? 'Skill' : 'Topic', 'Type', 'Time to answer', 'Note'], { bold: true, bottom: true });
+      // #53: the 5th column = the teacher's mistake type (go-over screen); the automatic note goes under the type
+      var mk = {}; rows.forEach(function (r) { var m = mistakeOf_(r); if (m) mk[String(r.qid)] = m; });
+      add(['Question', a.sat ? 'Skill' : 'Topic', 'Type', 'Time to answer', 'Mistake (teacher)'], { bold: true, bottom: true });
       a.wrong.forEach(function (q) {
-        add([q.part + ' ' + q.no, a.sat ? q.name : q.topic + ' ' + q.name, q.type, q.blank ? 'blank (' + fmtSec_(q.s) + ' on it)' : fmtSec_(q.ta === null ? q.s : q.ta), q.note], { wrap: true, line: true });
+        var m = mk[q.qid];
+        add([q.part + ' ' + q.no, a.sat ? q.name : q.topic + ' ' + q.name, q.type + (q.note ? ' · ' + q.note : ''), q.blank ? 'blank (' + fmtSec_(q.s) + ' on it)' : fmtSec_(q.ta === null ? q.s : q.ta),
+             m ? m.t + (m.n ? ' — ' + m.n : '') : ''], { wrap: true, line: true });
       });
     }
   }

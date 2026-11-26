@@ -38,7 +38,7 @@
 
   <!-- ============ My Tests (v1.12, design Mẫu 2 · Next test focus) ============ -->
   <section id="scr-home" class="screen hz">
-    <header class="hz-top"><div class="hz-wm"><i></i>Test Zone</div><div class="hz-who"><span id="home-name"></span><button class="hz-link" id="btn-logout" type="button">Sign out</button></div></header>
+    <header class="hz-top"><div class="hz-wm tz-home" role="link" tabindex="0" title="Home"><i></i>Test Zone</div><div class="hz-who"><span id="home-name"></span><button class="hz-link" id="btn-logout" type="button">Sign out</button></div></header>
     <main class="hz-main">
       <p class="hz-hello" id="home-hello"></p>
       <div id="home-list"><div class="spinner"></div></div>
@@ -110,6 +110,8 @@
       <button type="button" class="pb-t" data-pt="select" title="Select: draw a loop around strokes, then drag them (Delete removes them)">Select</button>
       <button type="button" class="pb-t" data-pt="undo">Undo</button>
       <button type="button" class="pb-t" data-pt="clear">Clear drawing</button>
+      <i class="pb-sep"></i>
+      <button type="button" class="pb-t pb-finger" data-pt="finger" id="pen-finger" aria-pressed="false" title="On: a finger draws too. Off: a finger scrolls, only the Apple Pencil draws">✋ Finger draws</button>
       <button type="button" class="pb-t pb-off" data-pt="off">Pen off</button>
     </div>
     <main id="tmain">
@@ -192,8 +194,8 @@
   <!-- ============ Teacher ============ -->
   <section id="scr-teacher" class="screen">
     <div class="topbar-simple">
-      <div class="brand" style="font-size:20px"><span class="brand-mark" style="width:28px;height:28px;font-size:14px">TZ</span><span class="app-name">Test Zone</span><span class="t-badge">Teacher</span></div>
-      <div><button class="btn-plain" id="t-logout">Sign out</button></div>
+      <div class="brand tz-home" id="t-brand" role="link" tabindex="0" title="Home" style="font-size:20px"><span class="brand-mark" style="width:28px;height:28px;font-size:14px">TZ</span><span class="app-name">Test Zone</span><span class="t-badge">Teacher</span></div>
+      <div class="tb-acts"><span class="t-refresh" data-rkey="t:home"><button class="btn-outline t-rbtn" type="button">Refresh</button><span class="t-upd"></span></span><button class="btn-plain" id="t-logout">Sign out</button></div>
     </div>
     <div class="home-body">
       <div class="t-tabs" role="tablist"><button type="button" role="tab" id="t-tab-st" class="on">Students</button><button type="button" role="tab" id="t-tab-cl">Classes</button><button type="button" role="tab" id="t-tab-as">Assign</button></div>

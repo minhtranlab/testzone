@@ -12,7 +12,7 @@
 
 var SHEET_ID = '1J4hiHL4qq-lcSlMZtzAwssIYpX36Wgff5NGhAYUZekY';           // "Test Zone – Data" (minhtranipad@gmail.com)
 var FORM_FILES_FOLDER_ID = '1Nd3X_obFvl8Tkw_zweZA4sNp0-ITtLAo';      // Drive: Test Zone › Test Zone - Form Files (private)
-var APP_VERSION = 'v1.17.2 (2026-11-20, grid-in answers by the official SAT entry rules)';
+var APP_VERSION = 'v1.18 (2026-11-26, Refresh + logo = Home, iPad Pencil / finger + wide divider, mistake type on the go-over screen)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -165,7 +165,8 @@ function getSettings_() {
     app_name: 'Test Zone', fast_ratio: 0.5, slow_ratio: 1.5, guess_window_sec: 60, guess_min_time_sec: 15,
     weak_accuracy: 0.6, min_questions_for_verdict: 2, autosave_sec: 60, five_min_warning_sec: 300,
     desmos_api_key: '', show_results: 'score_and_right_wrong',
-    valid_min_time_ratio: 0.3, valid_quick_ratio: 0.3, valid_blank_ratio: 0.3, unit_slow_ratio: 0.4
+    valid_min_time_ratio: 0.3, valid_quick_ratio: 0.3, valid_blank_ratio: 0.3, unit_slow_ratio: 0.4,
+    mistake_types: MISTAKE_TYPES_DEFAULT_ // #53
   };
   try {
     var t = readTable_('Settings');
@@ -1408,6 +1409,11 @@ function resultView_(session, rows, asTeacher) {
   if (asTeacher) { v.student = name; v.student_code = normCode_(session.student_code); v.teacher = true; }
   if (v.show === 'none') return { ok: true, show: 'none', session_id: v.session_id, title: v.title, attempt: v.attempt };
   if (v.show === 'score_only') { v.groups = []; v.review = []; v.practise = []; v.types = []; }
+  else {                                                                 // #53 the teacher's mistake tags (wrong / blank answers)
+    var mb = mistakeBlock_(rows, function (qid) { var q = a.qs.filter(function (x) { return x.qid === qid; })[0]; return q ? qRef_(q, a.sat) : null; });
+    v.teacher_tags = mb.block;
+    (v.review || []).forEach(function (p) { p.questions.forEach(function (q) { if (mb.tags[q.qid]) q.mt = mb.tags[q.qid]; }); });
+  }
   return v;
 }
 
@@ -1507,6 +1513,9 @@ function teacherReview(code, sessionId) {
   var fdk = formData_(String(s.form_id)), inR = {}; r.questions.forEach(function (q) { inR[q.qid] = 1; });
   r.answer_keys = {}; if (fdk) fdk.questions.forEach(function (q) { if (inR[q.qid]) r.answer_keys[q.qid] = keyShow_(q); }); // #52: SPR = typeable forms only
   var st = findStudent_(s.student_code); r.student = st ? String(st.name || '') : String(s.student_code);
+  var mt = {}; rows.forEach(function (x) { var m = mistakeOf_(x); if (m) mt[String(x.qid)] = m; });  // #53 the mistake tags + the list
+  r.questions.forEach(function (q) { if (mt[q.qid]) q.mt = mt[q.qid]; });
+  r.mistake_types = mistakeTypes_();
   return r;
 }
 /** Teacher only (#44 part 3): q.skill = "Nonlinear functions (P.C)" — CB skill name (sat_skills.csv) or the form's topic name. */

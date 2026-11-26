@@ -37,7 +37,12 @@ a { color: var(--blue); }
 .err { color: var(--red); min-height: 22px; margin-top: 10px; font-size: 14px; }
 
 /* ---------- home (My Tests) ---------- */
-.topbar-simple { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; border-bottom: 1px solid var(--line-2); }
+.topbar-simple { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; border-bottom: 1px solid var(--line-2); flex-wrap: wrap; gap: 8px; }
+/* #53 Refresh + logo = Home (SML #97) */
+.tz-home { cursor: pointer; } .tz-home:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+.tb-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.t-refresh { display: inline-flex; align-items: center; gap: 8px; } .t-rbtn { padding: 6px 16px; min-height: 36px; font-size: 15px; }
+@media (max-width: 560px) { .topbar-simple { padding: 12px 16px; } .tb-acts .btn-outline { padding: 6px 14px; min-height: 36px; font-size: 15px; } } .t-upd { font-size: 12.5px; color: var(--muted, #5d6779); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .home-body { width: min(880px, calc(100% - 32px)); margin: 28px auto 60px; }
 .home-body h1 { font-size: 28px; margin: 0 0 4px; }
 .home-body .sub { color: var(--muted); margin: 0 0 24px; }
@@ -89,8 +94,11 @@ a { color: var(--blue); }
 .q.on { display: block; }
 .q.split.on { display: grid; grid-template-columns: var(--split, 50%) 8px 1fr; max-width: none; padding: 0; height: 100%; }
 .q-pass { padding: 24px 28px; overflow: auto; font-family: "Noto Serif", Georgia, serif; line-height: 1.65; }
-.q-divider { background: var(--line-2); cursor: col-resize; position: relative; }
-.q-divider::after { content: ""; position: absolute; left: 2px; right: 2px; top: 50%; height: 36px; margin-top: -18px; border-radius: 3px; background: var(--ink-2); }
+.q-divider { background: var(--line-2); cursor: col-resize; position: relative; touch-action: none; z-index: 6; }
+/* #53 (SML #107) iPad: the line stays 8 px, the area that takes a finger / Pencil is 32 px wide (12 px each side), grip 48 px */
+.q-divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: -12px; right: -12px; }
+@media (hover: hover) and (pointer: fine) { .q-divider::before { left: -5px; right: -5px; } } /* mouse: keeps the passage scrollbar free */
+.q-divider::after { content: ""; position: absolute; left: 1px; right: 1px; top: 50%; height: 48px; margin-top: -24px; border-radius: 3px; background: var(--ink-2); }
 .q-side { padding: 22px 28px 40px; overflow: auto; }
 .q-head { display: flex; align-items: center; gap: 12px; background: var(--bg-2); border-radius: 2px; padding: 0 8px 0 0; height: 36px; border-bottom: 2px dashed #a9a9a9; }
 .q-num { background: var(--ink); color: #fff; font-weight: 700; min-width: 34px; height: 36px; display: grid; place-items: center; padding: 0 8px; }
@@ -623,6 +631,9 @@ a.pr-link { text-decoration: none; } a.pr-link:hover mark { text-decoration: und
 .pb-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; font-style: normal; }
 canvas.pen-cv { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; } /* #48: over the whole question area (#tmain) */
 #scr-test.pen-on canvas.pen-cv { pointer-events: auto; touch-action: none; cursor: crosshair; }
+/* #53 (SML #107) while the pen is on, a Pencil touch never starts a text selection or the iOS callout */
+#scr-test.pen-on #tmain, #scr-test.pen-on #tmain * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#pen-bar .pb-finger.on { background: #fff; border-color: var(--blue); color: var(--blue); }
 #notes-panel { z-index: 70; }
 .nt-hint { font-size: 12px; font-weight: 500; opacity: .75; margin-right: 6px; }
 .nt-tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line-2); background: #fafbfc; }
@@ -685,4 +696,30 @@ canvas.pen-cv { position: absolute; left: 0; top: 0; z-index: 30; pointer-events
 .hl-s { background: none; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #b91c1c; }
 #hl-toolbar .hl-teach { display: none; }
 #scr-test.going #hl-toolbar .hl-teach { display: inline-block; }
+/* #53 mistake type on the go-over screen (SML #68) + the tags on the result page */
+.go-end { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.go-end .go-det { margin-left: 0 !important; }
+.go-mk { display: inline-flex; align-items: center; gap: 6px; border: 2px solid var(--blue); border-radius: 9px; padding: 2px 6px 2px 10px; background: #eef1fd; flex-wrap: wrap; }
+.go-mk label { font: 700 14px "Noto Sans", Arial, sans-serif; color: var(--blue); }
+.go-mk select, .go-mkr select { font: 14px "Noto Sans", Arial, sans-serif; border: 1px solid #c9cedb; border-radius: 7px; padding: 4px 6px; background: #fff; max-width: 250px; min-height: 32px; min-width: 0; }
+.go-mt-note { font: 13.5px "Noto Sans", Arial, sans-serif; border: 1px solid #c9cedb; border-radius: 7px; padding: 4px 8px; width: 150px; min-height: 32px; box-sizing: border-box; }
+.go-mk .go-mk-b { padding: 4px 10px !important; font-size: 14px; min-height: 32px; }
+.go-mk-ok { color: #17804e; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.go-mkpop { position: absolute; z-index: 65; background: #fff; border: 1px solid #dde0ea; border-radius: 12px; box-shadow: 0 10px 30px rgba(20,24,40,.18); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; }
+.go-mkpop[hidden] { display: none !important; }
+.go-mkr { display: grid; grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1.4fr) 18px; gap: 8px; align-items: center; font-size: 14px; }
+.go-mkr b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.go-mka { color: var(--red); font-weight: 700; }
+.go-mkall { border-top: 1px solid #eef0f5; padding-top: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+.qchip.has-mt { padding-right: 4px; }
+.qc-mt { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #e8edfb; color: #2a3f9e; font-size: 11px; font-weight: 700; line-height: 16px; }
+.rcell.has-mt { position: relative; }
+.rcell.has-mt::after { content: ""; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); border: 2px solid #fff; }
+.res-tt { margin: 12px 0 0; border: 1.5px solid #c9d3f2; background: #f5f7fe; border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+.res-tt .tt-h { font-weight: 800; color: #2a3f9e; margin-bottom: 6px; }
+.tt-one { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 0; border-top: 1px solid #e3e8f8; }
+.tt-one:first-of-type { border-top: 0; }
+.tt-l { font-weight: 700; min-width: 130px; } .tt-one .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-notes { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink-2); }
+.cg-mt { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #e8edfb; color: #2a3f9e; font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; }
 </style>

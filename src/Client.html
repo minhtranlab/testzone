@@ -786,11 +786,13 @@
   }
   function bindDivider(box) {
     var div = $('.q-divider', box);
-    div.addEventListener('pointerdown', function (e) {
-      e.preventDefault(); div.setPointerCapture(e.pointerId);
-      var mv = function (ev) { var r = box.getBoundingClientRect(); var pct = Math.min(75, Math.max(25, 100 * (ev.clientX - r.left) / r.width)); box.style.setProperty('--split', pct + '%'); };
-      var up = function () { div.removeEventListener('pointermove', mv); div.removeEventListener('pointerup', up); };
-      div.addEventListener('pointermove', mv); div.addEventListener('pointerup', up);
+    div.addEventListener('pointerdown', function (e) {                 // #53 (SML #107) finger / Pencil / mouse; moves by the drag (no jump), 25–75 %
+      e.preventDefault(); try { div.setPointerCapture(e.pointerId); } catch (x) {}
+      var r0 = box.getBoundingClientRect(), first = box.firstElementChild, x0 = e.clientX;
+      var p0 = first ? 100 * first.getBoundingClientRect().width / r0.width : 50;
+      var mv = function (ev) { var r = box.getBoundingClientRect(); var pct = Math.min(75, Math.max(25, p0 + 100 * (ev.clientX - x0) / r.width)); box.style.setProperty('--split', pct + '%'); };
+      var up = function () { div.removeEventListener('pointermove', mv); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { div.removeEventListener(t, up); }); };
+      div.addEventListener('pointermove', mv); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { div.addEventListener(t, up); });
     });
   }
   function bindSpr(q, inp, box) {
@@ -1042,13 +1044,71 @@
   /** My Tests → View result. */
   function openResult(sessionId) {
     show('scr-result'); $('#result-body').innerHTML = '<div class="page"><div class="spinner"></div></div>';
-    call('getResult', A.code, sessionId).then(renderResult).catch(function (e) { toast(errMsg(e)); showHome(); });
+    call('getResult', A.code, sessionId).then(function (r) { UPD['res:' + sessionId] = Date.now(); renderResult(r); }).catch(function (e) { toast(errMsg(e)); showHome(); });
   }
   function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
   function xy(r, n) { return '<span class="xy">' + r + '/' + n + '</span>'; }
-  function brandBar(btnId, btnLabel) {
-    return '<div class="topbar-simple"><div class="brand" style="font-size:20px"><span class="brand-mark" style="width:28px;height:28px;font-size:14px">TZ</span><span>' +
-      esc($('.app-name').textContent) + '</span></div><button class="btn-outline" id="' + btnId + '" type="button">' + btnLabel + '</button></div>';
+  function brandBar(btnId, btnLabel, refresh) {
+    return '<div class="topbar-simple"><div class="brand tz-home" role="link" tabindex="0" title="Home" style="font-size:20px"><span class="brand-mark" style="width:28px;height:28px;font-size:14px">TZ</span><span>' +
+      esc($('.app-name').textContent) + '</span></div><div class="tb-acts">' + (refresh ? refreshHtml(refresh) : '') + '<button class="btn-outline" id="' + btnId + '" type="button">' + btnLabel + '</button></div></div>';
+  }
+  /* ---- #53 (SML #97) Refresh: this view again in one call (TZ reads the Sheet on every call — no snapshot — so a plain
+     re-call is fresh); the open tab, section switch, open boxes and scroll stay; "Updated hh:mm". Logo = Home. ---- */
+  var UPD = {};
+  function hhmm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function refreshHtml(key) { var t = UPD[key]; return '<span class="t-refresh" data-rkey="' + esc(key) + '"><button class="btn-outline t-rbtn" type="button">Refresh</button><span class="t-upd">' + (t ? 'Updated ' + hhmm(t) : '') + '</span></span>'; }
+  function stamp(key) { UPD[key] = Date.now(); $$('.t-refresh[data-rkey="' + key + '"] .t-upd').forEach(function (x) { x.textContent = 'Updated ' + hhmm(UPD[key]); }); }
+  function keepView(root) {                                             // what is open + where the page is
+    var det = $$('details', root).map(function (d) { return d.open; }), pr = $$('.pr-box', root).map(function (d) { return d.hidden; });
+    var y = [$('#scr-result').scrollTop, window.scrollY || 0, ($('#scr-teacher') || {}).scrollTop || 0];
+    return function () {
+      var d2 = $$('details', root), p2 = $$('.pr-box', root);
+      if (d2.length === det.length) d2.forEach(function (d, i) { d.open = det[i]; });
+      if (p2.length === pr.length) p2.forEach(function (d, i) { d.hidden = pr[i]; var t = d.closest('li') && d.closest('li').querySelector('.pr-tog'); if (t) t.setAttribute('aria-expanded', String(!d.hidden)); });
+      $('#scr-result').scrollTop = y[0]; if ($('#scr-teacher')) $('#scr-teacher').scrollTop = y[2]; window.scrollTo(0, y[1]);
+    };
+  }
+  function refreshView(btn) {
+    var box = btn.closest('.t-refresh'), key = box.getAttribute('data-rkey'), m = /^(res|cls|t):(.*)$/.exec(key); if (!m) return;
+    var done = function () { var b = $('.t-refresh[data-rkey="' + key + '"] .t-rbtn'); if (b) { b.disabled = false; b.textContent = 'Refresh'; } };
+    btn.disabled = true; btn.textContent = 'Refreshing…';
+    var fail = function (e) { toast(errMsg(e), 3000); done(); }, back;
+    if (m[1] === 'res') {
+      var R = A.result || {}, sid = R.session_id; back = keepView($('#result-body'));
+      call(R.teacher ? 'teacherResult' : 'getResult', A.code, sid).then(function (res) {
+        if (!$('#scr-result').classList.contains('on') || !A.result || A.result.session_id !== sid) return;
+        if (VW && VW.sid === sid) VW = null;                            // the go-over opens with the new answers
+        renderResult(res); stamp(key); back();
+      }).catch(fail);
+    } else if (m[1] === 'cls') {
+      var C = A.cls; back = keepView($('#result-body'));
+      call('teacherClassView', A.code, C.d.class_id, C.opts).then(function (d) {
+        if (A.cls !== C || !$('#scr-result').classList.contains('on')) return;
+        if (VW && /^class:/.test(VW.sid)) VW = null;
+        C.d = d; renderClass(); stamp(key); back();
+      }).catch(fail);
+    } else {
+      back = keepView($('#scr-teacher'));
+      var tab = A.tTab === 'classes' || A.tTab === 'assign' ? A.tTab : 'students';
+      var fn = tab === 'classes' ? 'teacherClasses' : tab === 'assign' ? 'teacherAssignData' : 'teacherOverview';
+      call(fn, A.code).then(function (r) {
+        if (tab === 'classes') { A.cdata = r; renderClasses(); } else if (tab === 'assign') { A.adata = r; renderAssign(); } else { A.tdata = r.students; renderTeacher(); }
+        stamp(key); done(); back();
+      }).catch(fail);
+    }
+  }
+  function logoHome() {
+    if (A.teacher) { show('scr-teacher'); window.scrollTo(0, 0); A.tTab = 'students'; tTab('students'); showTeacher(); }
+    else if (A.student) showHome();
+  }
+  function initRefresh() {
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest && e.target.closest('.t-rbtn, .tz-home'); if (!t) return;
+      if (t.classList.contains('t-rbtn')) refreshView(t); else logoHome();
+    });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('tz-home')) { e.preventDefault(); logoHome(); }
+    });
   }
   /** A question cell / chip (#24 D, E): status colour + S (slow) / R (rushed) badge; opens the question. */
   // S / R badges (#27, Minh's mock "Test Zone Huy Hiệu Mẫu B"): real Inter Black letter outlines, portrait 14 × 18 tag
@@ -1060,7 +1120,9 @@
   /** a question cell's centre symbol: the badge where it applies, else ✓ / ✗ (blank: nothing) */
   function cellSym(status, badge) { return badge ? bdg(badge) : status === 'right' ? '✓' : status === 'wrong' ? '✗' : ''; }
   function qcell(status, badge) { return '<span class="rcell xs ' + status + '"><i class="rs">' + cellSym(status, badge) + '</i></span>'; }
-  function qchip(q) { return '<button type="button" class="qchip ' + q.status + '" data-qid="' + esc(q.qid) + '">' + esc(q.code) + '</button>'; }
+  function qchip(q) { var m = A.mtMap && A.mtMap[q.qid];                // #53 the teacher's tag on the question ("Careless")
+    return '<button type="button" class="qchip ' + q.status + (m ? ' has-mt' : '') + '" data-qid="' + esc(q.qid) + '"' + (m ? ' title="Teacher: ' + esc(m.t + (m.n ? ' — ' + m.n : '')) + '"' : '') + '>' + esc(q.code) + (m ? '<span class="qc-mt">' + esc(m.s) + '</span>' : '') + '</button>'; }
+  function mtTitle(m) { return m ? ' · teacher: ' + m.t + (m.n ? ' — ' + m.n : '') : ''; }
   var GRID_KEY = [['right', '', 'Right'], ['wrong', '', 'Wrong'], ['wrong', 'R', 'Rushed and wrong'], ['wrong', 'S', 'Didn\'t know (slow and wrong)'], ['right', 'S', 'Slow but right'], ['blank', '', 'Blank']];
   function gridKeyHtml() { return '<div class="grid-key">' + GRID_KEY.map(function (k) { return '<span>' + qcell(k[0], k[1]) + k[2] + '</span>'; }).join('') + '</div>'; }
   /** m:ss */
@@ -1103,7 +1165,9 @@
     if (!res || !res.ok) { b.innerHTML = brandBar('res-home', 'Back to My Tests') + '<div class="page"><p class="lead">' + esc((res && res.msg) || 'No result.') + '</p></div>'; $('#res-home').onclick = showHome; return; }
     A.result = res;
     var teacher = !!res.teacher;
-    var h = brandBar('res-home', teacher ? 'Back to students' : 'Back to My Tests') + '<div class="page res-page">';
+    A.mtMap = {}; (res.review || []).forEach(function (p) { p.questions.forEach(function (q) { if (q.mt) A.mtMap[q.qid] = q.mt; }); });
+    if (!UPD['res:' + res.session_id]) UPD['res:' + res.session_id] = Date.now();
+    var h = brandBar('res-home', teacher ? 'Back to students' : 'Back to My Tests', 'res:' + res.session_id) + '<div class="page res-page">';
     h += '<h1>' + (teacher ? esc(res.student) + ' — Results' : 'Your Results') + '</h1>';
     h += '<p class="lead res-meta">' + esc(res.title || '') + (res.attempt ? ' · Attempt ' + res.attempt : '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>';
     if (res.show === 'none') {
@@ -1160,13 +1224,21 @@
         return '<tr class="' + (t.n ? '' : 'zero') + '"><td class="tg">' + qcell(t.status, t.badge) + '</td><td class="tl">' + esc(t.label) + '</td><td class="tn">' + t.n + '</td>' +
           '<td>' + esc(t.meaning) + ((t.qs || []).length ? '<div class="chips">' + t.qs.map(qchip).join('') + '</div>' : '') + '</td></tr>'; }).join('') + '</table>';
     }
+    // #53 the teacher's mistake types (go-over screen): "Teacher's notes: Careless ×3 (V1-05, M2-11, …)"
+    if (res.teacher_tags && res.teacher_tags.length) {
+      if (!(res.types && res.types.length)) h += '<h2 class="res-h">Types of mistakes</h2>';
+      h += '<div class="res-tt"><div class="tt-h">' + (teacher ? 'Your notes (mistake types)' : 'Teacher\'s notes') + '</div>' + res.teacher_tags.map(function (t) {
+        var notes = t.qs.filter(function (q) { return A.mtMap[q.qid] && A.mtMap[q.qid].n; }).map(function (q) { return '<span><b>' + esc(q.code) + '</b>: ' + esc(A.mtMap[q.qid].n) + '</span>'; });
+        return '<div class="tt-one"><span class="tt-l" title="' + esc(t.type) + '">' + esc(t.short) + ' <b>×' + t.n + '</b></span><span class="chips">' + t.qs.map(function (q) { var k = A.mtMap; A.mtMap = null; var c = qchip(q); A.mtMap = k; return c; }).join('') + '</span>' +
+          (notes.length ? '<div class="tt-notes">' + notes.join('') + '</div>' : '') + '</div>'; }).join('') + '</div>';
+    }
     // question grids per module
     if (res.review && res.review.length) {
       h += '<h2 class="res-h">' + (teacher ? 'Questions' : 'Review your questions') + '</h2>' + gridKeyHtml().replace('grid-key', 'grid-key top'); // #48: one legend, no narrator line
       res.review.forEach(function (p) {
         var r = p.questions.filter(function (q) { return q.status === 'right'; }).length;
         h += '<div class="card res-part"><h3><span>' + esc(p.title || 'Part ' + p.part) + '</span><span>' + r + ' / ' + p.questions.length + '</span></h3><div class="rgrid tgrid">' + // #48: time to answer under each number for students too
-          p.questions.map(function (q) { return '<button type="button" class="rcell ' + q.status + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code) + (q.ta_s !== undefined ? ' · time to answer ' + clk(q.ta_s) : ' · blank, ' + clk(q.time_s) + ' on it') + '"><span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
+          p.questions.map(function (q) { return '<button type="button" class="rcell ' + q.status + (q.mt ? ' has-mt' : '') + '" data-qid="' + esc(q.qid) + '" data-badge="' + (q.badge || '') + '" title="' + esc(q.code) + (q.ta_s !== undefined ? ' · time to answer ' + clk(q.ta_s) : ' · blank, ' + clk(q.time_s) + ' on it') + esc(mtTitle(q.mt)) + '"><span class="rn">' + q.no + '</span><i class="rs">' + cellSym(q.status, q.badge) + '</i>' +
             '<span class="rt">' + (q.ta_s !== undefined ? clk(q.ta_s) : '–') + '</span>' + (teacher ? (q.left_s ? '<span class="rl' + (q.left_flag ? ' fl' : '') + '" title="left the test window ' + clk(q.left_s) + ' on this question' + (q.left_flag ? ', then answered right' : '') + '">' + (q.left_flag ? '!' : '↗') + '</span>' : '') : '') + '</button>'; }).join('') + '</div>' +
 
           (teacher && p.questions.some(function (q) { return q.left_s; }) ? '<p class="tgrid-left">Left the test window on: ' + p.questions.filter(function (q) { return q.left_s; }).map(function (q) {
@@ -1284,12 +1356,14 @@
     try { hideCalc(true); } catch (e) {}
     $('#ref-panel').classList.remove('on'); closePops(); hideHlToolbar();
     if (A.st) A.viewZoom = A.st.zoom;
+    var tagged = !!(VW && VW.go && VW.go.tagged); if (VW && VW.go) { VW.go.tagged = false; VW.go.mkOpen = false; }
     goClose();                                                          // #47: pen off, notes saved + closed, drawer shut
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'going', 'pen-on');
     A.view = null; A.st = null; A.test = null; A.profile = null; built = null;
     show('scr-result');
     var sc = A.resScroll || [0, 0];
     $('#scr-result').scrollTop = sc[0]; if (sc[1]) window.scrollTo(0, sc[1]);
+    if (tagged) { var rb = $('#result-body .t-rbtn'); if (rb) setTimeout(function () { refreshView(rb); }, 0); }   // #53 the new tags on the page behind
   }
   function fmtTime(s) { s = Math.round(s || 0); var m = Math.floor(s / 60), r = s % 60; return m ? m + ' min ' + r + ' s' : r + ' s'; }
   function initReview() { $('#btn-view-back').onclick = exitViewer; $('#go-dr-x').onclick = function () { goDrawer(false); }; }
@@ -1338,11 +1412,12 @@
   }
   function goMark(st, k) { return !k ? '' : st === 'right' ? ' <span class="ok">✓</span>' : st === 'wrong' ? ' <span class="no">✗</span>' : ''; }
   function goBar(q) {
-    var G = VW.go; if (PEN.qid !== q.qid) penNewQuestion(q.qid);      // a drawing belongs to one question only
+    var G = VW.go; if (PEN.qid !== q.qid) { penNewQuestion(q.qid); G.mkOpen = false; G.mtUndo = null; }   // a drawing belongs to one question only
     var k = G.keys[q.qid], sh = !!G.shown[q.qid], box = qBox(q.qid);
     $('#view-bar').innerHTML = '<span class="go-id"><b>' + esc(q.code || '') + '</b>' + (q.skill ? ' · <span class="rv-skill">' + esc(q.skill) + '</span>' : '') + '</span>' +
       '<label class="go-wo' + (G.any ? '' : ' off') + '" title="' + (G.cls ? 'Questions wrong or blank for at least one student' : 'Wrong and blank questions') + '"><input type="checkbox" id="go-wrong"' + (G.wrong ? ' checked' : '') + (G.any ? '' : ' disabled') + '> Wrong only</label>' +
-      '<button type="button" class="btn-outline go-det" id="go-det" aria-expanded="' + !!G.drawer + '">' + (G.drawer ? 'Hide details' : 'Details') + '</button>';
+      '<span class="go-end">' + goMkHtml(G, q) +                         // #53 the mistake type, right before Details (kept together)
+      '<button type="button" class="btn-outline go-det" id="go-det" aria-expanded="' + !!G.drawer + '">' + (G.drawer ? 'Hide details' : 'Details') + '</button></span>';
     $('#fb-go').innerHTML = '<button type="button" class="btn-outline" id="go-stu" aria-pressed="' + sh + '">Student\'s answer</button>' +
       (k ? '<span class="go-key">Correct answer: <b>' + esc(k.join(' or ')) + '</b></span>' : '<button type="button" class="btn-blue" id="go-show">Show answer</button>');
     $('#fb-name').textContent = G.cls ? (G.d.student || '') : G.who;
@@ -1371,6 +1446,7 @@
     }
     var w = $('#go-wrong'); if (w) w.onchange = function () { G.wrong = w.checked; goShow(G, q.qid); };
     $('#go-det').onclick = function () { goDrawer(!G.drawer); };
+    goMkBind(G, q);
     $('#go-stu').onclick = function () { G.shown[q.qid] = !G.shown[q.qid]; goBar(q); };
     var s2 = $('#go-show'); if (s2) s2.onclick = function () {
       if (G.pre[q.qid]) { G.keys[q.qid] = G.pre[q.qid]; goBar(q); return; }   // #46: loaded with the questions (teacher only) → at once
@@ -1381,6 +1457,98 @@
     };
     if (G.drawer) { goDrPos(); goDrawerFill(q); }
   }
+  /* ---------- #53 mistake type on the go-over screen (copied from SAT Math Lib #68) ----------
+     One student, wrong or blank → "Mistake [select]" next to Details: saved at once, "Saved ✓ · Undo" for 5 s, keys 1–7, an
+     optional short note. A class → "Mistakes · n students · k tagged ▾" → a popover: each member with a wrong / blank answer
+     + a select, and "Set all to …". Nothing on a right answer. List = Settings mistake_types. Students see the tags on their
+     result page. */
+  var MK_PH = '— choose a mistake type —';
+  function goMk(G, q) {
+    var types = G.d.mistake_types || []; if (!types.length) return null;
+    if (!G.cls) {
+      if (q.status !== 'wrong' && q.status !== 'blank') return null;
+      return { one: true, types: types, missed: [{ name: G.who, sid: G.sid, qid: q.qid, a: q.answer || '', st: q.status, o: q }] };
+    }
+    var missed = (q.members || []).filter(function (m) { return (m.st === 'wrong' || m.st === 'blank') && m.sid; })
+      .map(function (m) { return { name: m.name, sid: m.sid, qid: q.qid, a: m.a || '', st: m.st, o: m }; });
+    return missed.length ? { one: false, types: types, missed: missed } : null;
+  }
+  function mkOf(x) { return (x.o.mt && x.o.mt.t) || ''; }
+  function goMkHtml(G, q) {
+    var m = goMk(G, q); if (!m) return '';
+    if (m.one) {
+      var x = m.missed[0], cur = mkOf(x), u = G.mtUndo && G.mtUndo.qid === q.qid && G.mtUndo.until > Date.now();
+      return '<span class="go-mk"><label for="go-mt">Mistake</label><select id="go-mt" title="Keys 1–' + m.types.length + '"><option value="">' + MK_PH + '</option>' +
+        m.types.map(function (t, i) { return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + (i < 9 ? (i + 1) + ' · ' : '') + esc(t) + '</option>'; }).join('') + '</select>' +
+        (cur ? '<input id="go-mt-note" class="go-mt-note" maxlength="120" placeholder="Note (optional)" value="' + esc((x.o.mt && x.o.mt.n) || '') + '">' : '') +
+        (u ? '<span class="go-mk-ok">Saved ✓</span><button type="button" class="hz-link go-mk-undo" id="go-mt-undo">Undo</button>' : '') + '</span>';
+    }
+    var k = m.missed.filter(function (x) { return mkOf(x); }).length;
+    return '<span class="go-mk"><label>Mistakes</label><button type="button" class="btn-outline go-mk-b" id="go-mk-b" aria-expanded="' + !!G.mkOpen + '">' + m.missed.length + ' student' + (m.missed.length > 1 ? 's' : '') + ' · ' + k + ' tagged ▾</button></span>';
+  }
+  /** Save one tag (on screen at once, then the server; a failure puts the old one back). */
+  function goMkSave(G, x, type, note, after) {
+    var old = x.o.mt || null, nv = type ? { t: type, s: type, n: note === undefined ? ((old && old.t === type) ? old.n : (old && old.n) || '') : note } : null;
+    x.o.mt = nv; G.tagged = true;
+    return call('teacherTagMistake', A.code, x.sid, x.qid, type, nv ? nv.n : '').then(function (r) {
+      if (r && r.ok && nv) nv.n = r.note; if (after) after();
+    }).catch(function (e) { x.o.mt = old; toast(errMsg(e), 3500); goRefresh(); });
+  }
+  function goMkSet(G, q, type) {
+    var m = goMk(G, q); if (!m || !m.one) return;
+    var x = m.missed[0], cur = mkOf(x); if (cur === type) return;
+    var old = x.o.mt ? { t: x.o.mt.t, n: x.o.mt.n } : null;
+    goMkSave(G, x, type);
+    G.mtUndo = { qid: q.qid, until: Date.now() + 5000, old: old };
+    setTimeout(function () { if (G.mtUndo && G.mtUndo.until <= Date.now() && VW && VW.go === G) { G.mtUndo = null; goRefresh(); } }, 5100);
+    goRefresh();
+  }
+  function goMkBind(G, q) {
+    var sel = $('#go-mt'); if (sel) sel.onchange = function () { goMkSet(G, q, sel.value); };
+    var nt = $('#go-mt-note'); if (nt) {
+      var saveNote = function () { var m = goMk(G, q), x = m && m.missed[0]; if (!x || !x.o.mt || (x.o.mt.n || '') === nt.value.trim()) return; goMkSave(G, x, x.o.mt.t, nt.value.trim()); toast('Note saved', 1200); };
+      nt.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); nt.blur(); } e.stopPropagation(); };
+      nt.onchange = saveNote; nt.onblur = saveNote;
+    }
+    var u = $('#go-mt-undo'); if (u) u.onclick = function () {
+      var m = goMk(G, q), b = G.mtUndo; if (!m || !b) return;
+      G.mtUndo = null; goMkSave(G, m.missed[0], b.old ? b.old.t : '', b.old ? b.old.n : '', goRefresh); goRefresh();
+    };
+    var b = $('#go-mk-b'); if (b) b.onclick = function (e) { e.stopPropagation(); G.mkOpen = !G.mkOpen; goMkPop(G, q); b.setAttribute('aria-expanded', String(!!G.mkOpen)); };
+    goMkPop(G, q);
+  }
+  function goMkPop(G, q) {
+    var pop = $('#go-mkpop'); if (!pop) { pop = document.createElement('div'); pop.id = 'go-mkpop'; pop.className = 'go-mkpop'; $('#scr-test').appendChild(pop); }
+    var m = goMk(G, q), b = $('#go-mk-b');
+    if (!G.mkOpen || !m || m.one || !b) { pop.hidden = true; return; }
+    var opt = function (cur) { return '<option value="">' + MK_PH + '</option>' + m.types.map(function (t) { return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join(''); };
+    pop.innerHTML = m.missed.map(function (x, i) {
+      return '<div class="go-mkr"><b>' + esc(x.name) + '</b><span class="go-mka">' + (x.st === 'blank' || !x.a ? 'blank' : esc(x.a)) + '</span><select data-mi="' + i + '">' + opt(mkOf(x)) + '</select><span class="go-mk-ok">' + (mkOf(x) ? '✓' : '') + '</span></div>';
+    }).join('') + (m.missed.length > 1 ? '<div class="go-mkr go-mkall"><b>Set all to</b><select id="go-mkall">' + opt('') + '</select></div>' : '');
+    pop.hidden = false;
+    var r = b.getBoundingClientRect(), host = $('#scr-test').getBoundingClientRect(), w = Math.min(460, host.width - 24);
+    pop.style.width = w + 'px'; pop.style.top = (r.bottom - host.top + 6) + 'px'; pop.style.left = Math.max(12, Math.min(r.right - host.left - w, host.width - w - 12)) + 'px';
+    var redo = function () { if (VW && VW.go === G) { var c = curQ(); if (c) goBar(c); } };
+    $$('[data-mi]', pop).forEach(function (sel) { sel.onchange = function () { goMkSave(G, m.missed[+sel.getAttribute('data-mi')], sel.value, undefined); redo(); }; });
+    var all = $('#go-mkall', pop); if (all) all.onchange = function () {
+      var t = all.value; if (!t) return;
+      var olds = m.missed.map(function (x) { return x.o.mt; });
+      m.missed.forEach(function (x) { x.o.mt = { t: t, s: t, n: (x.o.mt && x.o.mt.n) || '' }; }); G.tagged = true; redo();
+      call('teacherTagMistakes', A.code, m.missed.map(function (x) { return { session_id: x.sid, qid: x.qid }; }), t)
+        .then(function () { toast('All ' + m.missed.length + ' set to ' + t, 1500); })
+        .catch(function (e) { m.missed.forEach(function (x, i) { x.o.mt = olds[i]; }); toast(errMsg(e), 3500); redo(); });
+    };
+  }
+  function goMkKeys(e) {                                                // keys 1–7 → mistake type (one student, not while typing)
+    if (!(A.view && VW && VW.go) || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
+    var t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.closest && t.closest('#notes-panel, .mq')))) return;
+    var c = curQ(), m = c && goMk(VW.go, c); if (!m || !m.one) return;
+    var ty = m.types[+e.key - 1]; if (!ty) return;
+    e.preventDefault(); goMkSet(VW.go, c, ty);
+  }
+  document.addEventListener('keydown', goMkKeys);
+  document.addEventListener('click', function (e) { var G = VW && VW.go; if (G && G.mkOpen && !(e.target.closest && (e.target.closest('#go-mkpop') || e.target.closest('#go-mk-b')))) { G.mkOpen = false; var p = $('#go-mkpop'); if (p) p.hidden = true; var b = $('#go-mk-b'); if (b) b.setAttribute('aria-expanded', 'false'); } });
+  function goRefresh() { if (VW && VW.go && A.view) { var c = curQ(); if (c) goBar(c); } }
   function goDrPos() {
     var dr = $('#go-drawer'), tm = $('#tmain'), sc = $('#scr-test');
     dr.style.top = (tm.offsetTop || 0) + 'px'; dr.style.bottom = Math.max(0, sc.clientHeight - tm.offsetTop - tm.offsetHeight) + 'px';
@@ -1412,7 +1580,7 @@
     $('#go-dr-body').innerHTML = h;
   }
   function goClose() {
-    penSet(false); penRemove(); PEN.qid = null; notesOpen(false);
+    penSet(false); penRemove(); PEN.qid = null; notesOpen(false); var mp = $('#go-mkpop'); if (mp) mp.hidden = true;
     var dr = $('#go-drawer'); dr.classList.remove('on'); dr.setAttribute('aria-hidden', 'true');
     $('#fb-go').innerHTML = ''; $('#go-strip').innerHTML = '';
   }
@@ -1455,7 +1623,17 @@
      pane and stays when the divider is dragged or the pen is put away. 4 colours (yellow = highlighter), 2 widths, eraser,
      Select (draw a loop → dashed box → drag to move, Delete to remove), Undo, Clear. Gone when another question opens.
      Pointer events → mouse, finger and the iPad pencil. */
-  var PEN = { on: false, color: 'blue', w: 1, tool: 'pen', strokes: [], hist: [], cv: null, qid: null, sel: [], lasso: null, raf: 0, ro: null };
+  var PEN = { on: false, color: 'blue', w: 1, tool: 'pen', strokes: [], hist: [], cv: null, qid: null, sel: [], lasso: null, raf: 0, ro: null, penSeen: false, fling: 0 };
+  /* #53 iPad (copied from SAT Math Lib #107): the Apple Pencil draws at once, a finger scrolls the pane under it (GoodNotes
+     style). A finger draws only until a Pencil has been seen (phones, iPads without a pen) — or always / never by the
+     "✋ Finger draws" switch (kept on this device). The layer sits over both panes, so the finger scroll is done here. */
+  function penFingerPref() { try { return localStorage.getItem('tz_finger_draws') || ''; } catch (e) { return ''; } }
+  function penFingerDraws() { var p = penFingerPref(); return p === 'on' ? true : p === 'off' ? false : !PEN.penSeen; }
+  function penFingerSync() {
+    var on = penFingerDraws(), b = $('#pen-finger');
+    $('#scr-test').classList.toggle('finger-scrolls', !on);
+    if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  }
   var PEN_C = { blue: '#1f5fd6', red: '#d0263c', green: '#1f8a4c', yellow: 'rgba(245,196,0,0.38)' };
   function penPanes() {
     var q = curQ(), b = q && qBox(q.qid); if (!b) return [];
@@ -1544,23 +1722,40 @@
       if (!cur.saved) { penSnap(); cur.saved = true; }
       PEN.strokes = PEN.strokes.filter(function (s) { return hit.indexOf(s) < 0; }); PEN.sel = []; penDraw();
     };
+    // #53 a Pencil touch must never become a text selection / scroll (iPadOS runs those on touch events)
+    var stylus = function (e) { var t = e.touches && e.touches[0]; if (PEN.on && t && t.touchType === 'stylus') { e.preventDefault(); if (!PEN.penSeen) { PEN.penSeen = true; penFingerSync(); } } };
+    c.addEventListener('touchstart', stylus, { passive: false }); c.addEventListener('touchmove', stylus, { passive: false });
     c.addEventListener('pointerdown', function (e) {
       if (!PEN.on || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      e.preventDefault(); penSize();
+      if (cur && cur.id !== e.pointerId) { e.preventDefault(); return; }   // a second finger / palm while drawing
+      cancelAnimationFrame(PEN.fling);
+      if (e.pointerType === 'pen' && !PEN.penSeen) { PEN.penSeen = true; penFingerSync(); }
+      e.preventDefault();
+      try { var sl = window.getSelection(); if (sl && !sl.isCollapsed) sl.removeAllRanges(); } catch (x) {}
       try { c.setPointerCapture(e.pointerId); } catch (x) {}
+      if (e.pointerType === 'touch' && !penFingerDraws()) {                // the finger scrolls the pane under it
+        var sp = penPanes()[penPaneAt(e.clientX, e.clientY)]; cur = { id: e.pointerId, scroll: sp, x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, vy: 0 }; return;
+      }
+      penSize();
       var x = e.clientX, y = e.clientY;
-      if (PEN.tool === 'eraser') { cur = { erase: true }; erase(x, y); return; }
+      if (PEN.tool === 'eraser') { cur = { id: e.pointerId, erase: true }; erase(x, y); return; }
       if (PEN.tool === 'select') {
         var bx = PEN.sel.length ? penBox(PEN.sel) : null;
-        if (bx && x >= bx.l && x <= bx.r && y >= bx.t && y <= bx.b) { penSnap(); cur = { move: true, x: x, y: y }; return; }
-        PEN.sel = []; PEN.lasso = [[x, y]]; cur = { lasso: true }; penDraw(); return;
+        if (bx && x >= bx.l && x <= bx.r && y >= bx.t && y <= bx.b) { penSnap(); cur = { id: e.pointerId, move: true, x: x, y: y }; return; }
+        PEN.sel = []; PEN.lasso = [[x, y]]; cur = { id: e.pointerId, lasso: true }; penDraw(); return;
       }
       penSnap(); PEN.sel = [];
       var i = penPaneAt(x, y);
-      cur = { c: PEN.color, w: PEN.w, pane: i, z: penZ(), pts: [penLocal(i, x, y)] }; PEN.strokes = PEN.strokes.concat([cur]); penDraw();
+      cur = { c: PEN.color, w: PEN.w, pane: i, z: penZ(), pts: [penLocal(i, x, y)] }; Object.defineProperty(cur, 'id', { value: e.pointerId, enumerable: false }); // id not kept in Undo copies
+      PEN.strokes = PEN.strokes.concat([cur]); penDraw();
     });
     c.addEventListener('pointermove', function (e) {
-      if (!cur) return; e.preventDefault();
+      if (!cur || e.pointerId !== cur.id) return; e.preventDefault();
+      if (cur.scroll) {
+        var now = performance.now(), dt = Math.max(1, now - cur.t), ddx = e.clientX - cur.x, ddy = e.clientY - cur.y;
+        cur.scroll.scrollTop -= ddy; cur.scroll.scrollLeft -= ddx;
+        cur.vx = 0.7 * (ddx / dt) + 0.3 * cur.vx; cur.vy = 0.7 * (ddy / dt) + 0.3 * cur.vy; cur.x = e.clientX; cur.y = e.clientY; cur.t = now; return;
+      }
       if (cur.erase) { erase(e.clientX, e.clientY); return; }
       if (cur.move) {
         var dx = e.clientX - cur.x, dy = e.clientY - cur.y; cur.x = e.clientX; cur.y = e.clientY;
@@ -1571,7 +1766,16 @@
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
       evs.forEach(function (v) { cur.pts.push(penLocal(cur.pane, v.clientX, v.clientY)); }); penDraw();
     });
-    var end = function () {
+    var end = function (e) {
+      if (cur && e && e.pointerId !== undefined && cur.id !== e.pointerId) return;
+      if (cur && cur.scroll) {                                          // a flick keeps scrolling a little
+        var p = cur.scroll, vx = cur.vx, vy = cur.vy, last = performance.now();
+        if (performance.now() - cur.t < 80 && (Math.abs(vy) > 0.2 || Math.abs(vx) > 0.2)) {
+          var step = function (now) { var dt = now - last; last = now; p.scrollTop -= vy * dt; p.scrollLeft -= vx * dt; vx *= Math.pow(0.995, dt); vy *= Math.pow(0.995, dt);
+            if (Math.abs(vx) > 0.03 || Math.abs(vy) > 0.03) PEN.fling = requestAnimationFrame(step); };
+          PEN.fling = requestAnimationFrame(step);
+        }
+      }
       if (cur && cur.lasso && PEN.lasso) {
         var poly = PEN.lasso;
         PEN.sel = poly.length > 2 ? PEN.strokes.filter(function (s) { var p = penScreen(s) || []; var n = p.filter(function (q) { return inPoly(q, poly); }).length; return p.length && n >= Math.max(1, p.length / 2); }) : [];
@@ -1595,7 +1799,7 @@
     $('#scr-test').classList.toggle('pen-on', PEN.on);
     $('#pen-bar').hidden = !PEN.on; $('#tool-pen').classList.toggle('active', PEN.on);
     if (!PEN.on) { PEN.sel = []; PEN.lasso = null; if (PEN.cv) penSize(); }   // the drawing stays visible (pen put away)
-    if (PEN.on) { hideHlToolbar(); penCanvas(); }
+    if (PEN.on) { hideHlToolbar(); penCanvas(); penFingerSync(); try { var sl = window.getSelection(); if (sl) sl.removeAllRanges(); } catch (x) {} }
     if (VW && VW.go && VW.go.drawer) goDrPos();                         // the pen bar moves the question area down
   }
   function penBarSync() {
@@ -1616,6 +1820,7 @@
       else if (t === 'clear') { if (PEN.strokes.length) { penSnap(); PEN.strokes = []; PEN.sel = []; penDraw(); } }
       else if (t === 'del') penDelSel();
       else if (t === 'off') penSet(false);
+      else if (t === 'finger') { var nv = penFingerDraws() ? 'off' : 'on'; try { localStorage.setItem('tz_finger_draws', nv); } catch (x) {} penFingerSync(); }
       penBarSync();
     }; });
     document.addEventListener('keydown', function (e) {
@@ -1941,7 +2146,7 @@
     if (A.tTab === 'classes' || A.tTab === 'assign') { tTab(A.tTab); return; }
     $('#t-list').innerHTML = '<div class="spinner"></div>';
     call('teacherOverview', A.code).then(function (r) {
-      A.tdata = r.students;
+      A.tdata = r.students; stamp('t:home');
       renderTeacher();
     }).catch(function (e) { $('#t-list').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
   }
@@ -1965,7 +2170,8 @@
     $$('#t-list .t-open').forEach(function (b) {
       b.onclick = function () {
         show('scr-result'); $('#result-body').innerHTML = '<div class="page"><div class="spinner"></div></div>';
-        call('teacherResult', A.code, b.getAttribute('data-sid')).then(renderResult).catch(function (e) { toast(errMsg(e)); showTeacher(); });
+        var sid = b.getAttribute('data-sid');
+        call('teacherResult', A.code, sid).then(function (r) { UPD['res:' + sid] = Date.now(); renderResult(r); }).catch(function (e) { toast(errMsg(e)); showTeacher(); });
       };
     });
   }
@@ -1991,7 +2197,7 @@
   }
   function showAssign() {
     $('#t-assign').innerHTML = '<div class="spinner"></div>';
-    call('teacherAssignData', A.code).then(function (r) { A.adata = r; renderAssign(); })
+    call('teacherAssignData', A.code).then(function (r) { A.adata = r; stamp('t:home'); renderAssign(); })
       .catch(function (e) { $('#t-assign').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
   }
   function renderAssign() {
@@ -2048,7 +2254,7 @@
   /* ================= classes (#44 part 1): review a test with 2+ students at once ================= */
   function showClasses() {
     $('#t-classes').innerHTML = '<div class="spinner"></div>';
-    call('teacherClasses', A.code).then(function (r) { A.cdata = r; renderClasses(); })
+    call('teacherClasses', A.code).then(function (r) { A.cdata = r; stamp('t:home'); renderClasses(); })
       .catch(function (e) { $('#t-classes').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
   }
   function renderClasses() {
@@ -2094,6 +2300,7 @@
     show('scr-result'); window.scrollTo(0, 0);
     $('#result-body').innerHTML = '<div class="page"><div class="spinner"></div><p class="lead center">Loading the class…</p></div>';
     call('teacherClassView', A.code, cid, opts).then(function (d) {
+      UPD['cls:' + cid] = Date.now();
       var sec = A.cls ? A.cls.sec : null; if (sec === null || sec === undefined) { try { sec = localStorage.getItem('tz.clsSec') || ''; } catch (e) { sec = ''; } }
       A.cls = { d: d, opts: { form_id: d.form_id, part: d.part, picks: opts.picks || {} }, tab: (A.cls && A.cls.d.class_id === cid && A.cls.tab) || 'go', f: (A.cls && A.cls.f) || {}, sec: sec }; renderClass(); })
       .catch(function (e) { toast(errMsg(e), 4000); show('scr-teacher'); tTab('classes'); });
@@ -2103,11 +2310,13 @@
     if (!c || c.st === 'none') return '<span class="cg-none">not taken</span>';
     return '<span class="cg"><span class="rcell xs ' + c.st + '" data-badge="' + (c.b || '') + '"><i class="rs">' + cellSym(c.st, c.b) + '</i></span>' +
       (c.st === 'blank' ? '<b class="cg-a cg-blank">blank</b>' : '<b class="cg-a">' + (c.a ? esc(c.a) : '—') + '</b>') + '<span class="cg-t">' + (c.ta !== null && c.ta !== undefined ? clk(c.ta) : (c.st === 'blank' ? clk(c.tot) + ' on it' : '')) + '</span>' +
-      (c.lf ? '<span class="lf-mark" title="Left the test ' + clk(c.left) + ', then answered right">!</span>' : c.left ? '<span class="rv-left" title="Left the test ' + clk(c.left) + '">left ' + clk(c.left) + '</span>' : '') + '</span>';
+      (c.lf ? '<span class="lf-mark" title="Left the test ' + clk(c.left) + ', then answered right">!</span>' : c.left ? '<span class="rv-left" title="Left the test ' + clk(c.left) + '">left ' + clk(c.left) + '</span>' : '') +
+      (c.mt ? '<span class="cg-mt" title="' + esc(c.mt.t + (c.mt.n ? ' — ' + c.mt.n : '')) + '">' + esc(c.mt.s) + '</span>' : '') + '</span>';
   }
   function renderClass() {
     var C = A.cls, d = C.d, taken = d.members.filter(function (m) { return m.taken; });
-    var h = brandBar('res-home', 'Back to classes') + '<div class="page res-page cls-page">';
+    var rk = 'cls:' + d.class_id; if (!UPD[rk]) UPD[rk] = Date.now();
+    var h = brandBar('res-home', 'Back to classes', rk) + '<div class="page res-page cls-page">';
     h += '<h1>Class ' + esc(d.name) + (d.active ? '' : ' <span class="tag abandoned">archived</span>') + '</h1>';
     h += '<p class="res-meta">' + d.members.map(function (m) { return esc(m.name); }).join(' · ') + '</p>';
     if (!d.forms.length) { $('#result-body').innerHTML = h + '<div class="empty">No member has a submitted test yet.</div></div>'; $('#res-home').onclick = function () { show('scr-teacher'); tTab('classes'); }; return; }
@@ -2486,7 +2695,7 @@
      note; trash when the selection is inside a highlight). One click applies and closes; click elsewhere / Esc closes. */
   function annotAllowed() { var b = $('#tool-annot'); return !!(A.st && A.st.phase === 'test' && b && !b.classList.contains('hidden') && $('#scr-test').classList.contains('on')); }
   function showSelToolbar() {
-    if (A.annotMode || !annotAllowed()) return;
+    if (A.annotMode || PEN.on || !annotAllowed()) return;          // #53 never while the pen is on
     var sel = window.getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return;
     var o = selectionOffsets(); if (!o) return;
     var inside = (pst().hl[o.qid] || []).filter(function (h) { return (h.r || 's') === o.r && h.s <= o.s && o.e <= h.e; }).pop();
@@ -2519,7 +2728,7 @@
       if (!A.st || A.st.phase !== 'test') return;
       var o = selectionOffsets(); if (o) A.lastSel = { o: o, t: Date.now() };
     });
-    var maybeAuto = function () { if (!A.annotMode) return; setTimeout(function () { var o = selectionOffsets(); if (o) addHighlight(o); }, 30); };
+    var maybeAuto = function () { if (!A.annotMode || PEN.on) return; setTimeout(function () { var o = selectionOffsets(); if (o) addHighlight(o); }, 30); };
     document.addEventListener('mouseup', maybeAuto);
     document.addEventListener('touchend', maybeAuto);
     // #36: the toolbar at the selection — mouse / trackpad (mouseup), touch (after the handles settle), keyboard (Shift + arrows)
@@ -2529,7 +2738,7 @@
     document.addEventListener('keyup', function (e) { if (e.shiftKey || /^Arrow|Shift/.test(e.key)) setTimeout(showSelToolbar, 10); });
     document.addEventListener('selectionchange', function () {
       clearTimeout(A.selT);
-      if (!A.touch) return;
+      if (!A.touch || PEN.on) return;
       A.selT = setTimeout(function () { if (!A.ptrDown) showSelToolbar(); }, 450);
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('#hl-toolbar').classList.contains('on')) { hideHlToolbar(); } });
@@ -2597,7 +2806,7 @@
   function boot() {
     if (typeof google === 'undefined' || !google.script) { $('#login-err').textContent = 'Open this app from its web-app link.'; return; }
     A.api = { autosave: autosave, persist: persist }; // used by the local test harness only
-    initTools(); initReview(); initTeacher(); initLogin();
+    initTools(); initReview(); initTeacher(); initRefresh(); initLogin();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
