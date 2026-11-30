@@ -210,11 +210,18 @@ function classData_(cls, opts) {
     if (igc) Object.keys(igc).forEach(function (pp) { integrityText_(igc[pp], function () { return ''; }, fsec).long.forEach(function (l) { if (l.qid) longQ[c][l.qid] = 1; }); });
   });
   var tn = topicNamesNoDrive_(formId, fd);
-  var qs = (fd ? fd.questions : []).filter(function (q) { return sel.indexOf(q.part) >= 0; })
-    .sort(function (a, b) { return (allParts.indexOf(a.part) - allParts.indexOf(b.part)) || (a.display_no - b.display_no); });
+  // #57 a swapped position: the item(s) the members actually had; nobody had one yet → the new item
+  var had = {}; Object.keys(resp).forEach(function (c) { Object.keys(resp[c] || {}).forEach(function (k) { had[k] = 1; }); });
+  var slotHad = {}; (fd ? fd.questions : []).forEach(function (q) { if (had[q.qid]) slotHad[q.part + '|' + q.display_no] = (slotHad[q.part + '|' + q.display_no] || 0) + 1; });
+  var qs = (fd ? fd.questions : []).filter(function (q) {
+    if (sel.indexOf(q.part) < 0) return false;
+    if (!q.retired && !q.replaces) return true;
+    return had[q.qid] || (!q.retired && !slotHad[q.part + '|' + q.display_no]);
+  }).sort(function (a, b) { return (allParts.indexOf(a.part) - allParts.indexOf(b.part)) || (a.display_no - b.display_no) || ((a.retired ? 0 : 1) - (b.retired ? 0 : 1)); });
   out.questions = qs.map(function (q, i) {
     var topic = String((q.tags || {}).topic || '');
-    var o = { qid: q.qid, part: q.part, no: q.display_no, code: qCode_(q.part, q.display_no, sat), topic: topic, skill: tn[topic] || (q.tags || {}).topic_name || '', order: i,
+    var two = slotHad[q.part + '|' + q.display_no] > 1; // both versions of a swapped position in this class
+    var o = { qid: q.qid, part: q.part, no: q.display_no, code: qCode_(q.part, q.display_no, sat) + (two && q.retired ? ' (old)' : ''), topic: topic, skill: tn[topic] || (q.tags || {}).topic_name || '', order: i,
               cells: {}, wrong: 0, slow_wrong: 0, rushed_wrong: 0, slow_right: 0, taken: 0 };
     out.members.forEach(function (m) {
       var s = chosen[m.code], r = resp[m.code] && resp[m.code][q.qid];

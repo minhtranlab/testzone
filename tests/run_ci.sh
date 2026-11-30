@@ -36,6 +36,7 @@ run node spr52_test.js                          # #52 v1.17.2: grid-in answers b
 run node refresh53_test.js                      # #53 v1.18 part 1: Refresh (teacher home, class, result; one call, tab / section / scroll kept, Updated hh:mm), logo = Home
 run node ipad53_test.js                         # #53 v1.18 part 2: Apple Pencil draws at once, finger scrolls, Finger draws switch, 32 px divider 25-75 % (port of SML ipad107)
 run node mistake53_test.js                      # #53 v1.18 part 3: Mistake select / class popover + Set all, Undo, keys 1-7, note, wrong / blank only; students see the tags; Report tab column
+run node swap57_test.js                         # #57 v1.18.1 swapped items: old attempts keep theirs (keys, results), new attempts get the new ones, Questions rows + retired, skill re-label only
 run node guard_test.js
 run node grid_proof.js
 run node report_sheet_test.js

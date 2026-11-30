@@ -56,14 +56,14 @@ function regradeAll_() {
     ((evBy[sid] = evBy[sid] || {})[String(e.qid)] = evBy[sid][String(e.qid)] || []).push(e);
   });
   var log = [], evFixed = 0, cellsFixed = 0, regraded = 0, retimed = 0, touched = {};
-  var chg = [], names = {}; try { names = studentNames_(); } catch (e) {}  // #52: who changed, for the update log
+  var chg = [], rel = [], names = {}; try { names = studentNames_(); } catch (e) {}  // #52: who changed, for the update log; #57 re-labels
   sessions.forEach(function (s) {
     var sid = String(s.session_id), fid = String(s.form_id);
     var fd = formData_(fid);
     if (!fd) return;
     var qmap = {}; fd.questions.forEach(function (q) { qmap[q.qid] = q; });
-    var profile = profileFor_(fid, true), sat = isSat_(profile), tags = tagMap_(fid), nInPart = {};
-    fd.questions.forEach(function (q) { nInPart[q.part] = (nInPart[q.part] || 0) + 1; });
+    var profile = profileFor_(fid, true), sat = isSat_(profile), tags = tagMap_(fid), nInPart = {}, sq = sessionQs_(fd, s); // #57 this attempt's items
+    sq.forEach(function (q) { nInPart[q.part] = (nInPart[q.part] || 0) + 1; });
     var st = parseState_(s) || {}, ans = {};
     Object.keys(st.parts || {}).forEach(function (p) { var a = (st.parts[p] || {}).ans || {}; Object.keys(a).forEach(function (q) { ans[q] = String(a[q]); }); });
     var hasState = !!st.parts;
@@ -71,7 +71,7 @@ function regradeAll_() {
     Object.keys(evAll[sid] || {}).forEach(function (p) {
       var pe = evAll[sid][p].map(function (e) { return { part: p, t_ms: Number(e.t_ms) || 0, qid: String(e.qid || ''), type: String(e.type), value: e.value === '' ? null : e.value }; })
         .sort(function (a, b) { return a.t_ms - b.t_ms; });
-      var d = deriveMetrics_(pe, fd.questions.filter(function (q) { return q.part === p; }).map(function (q) { return q.qid; }));
+      var d = deriveMetrics_(pe, sq.filter(function (q) { return q.part === p; }).map(function (q) { return q.qid; }));
       Object.keys(d.metrics).forEach(function (q) { ttfa[q] = d.metrics[q].ttfa_ms; lastT[q] = lastChangeT_(d.metrics[q].aev); });
       var ig = integrityOfPart_(pe); // #44 / #46: leaving the test window, again from the Events
       if (ig.on) { igP[p] = ig; igCell[p] = igCellOf_(ig); }
@@ -136,13 +136,21 @@ function regradeAll_() {
       var order = ['CHANGED_R_TO_W', 'CHANGED_W_TO_R', 'GUESS_LIKELY', 'ELIM_KEY', 'LEFT_THEN_RIGHT'];
       flags.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
       if (flags.join(',') !== String(r.flags || '')) f.flags = flags.join(',');
+      // #57 skill tags of the current data (a data round re-labelled the skill): the row follows; score unchanged
+      var tg = tags[q.qid] || {};
+      ['unit', 'topic'].forEach(function (k) {
+        var want = tg[k] === undefined || tg[k] === null ? '' : String(tg[k]), have = r[k];
+        if (!want || String(have) === want || (typeof have === 'number' && Number(want) === have)) return;
+        f[k] = txt_(want);
+        if (k === 'topic') rel.push((names[normCode_(s.student_code)] || s.student_code) + ' ' + q.qid.replace(/^SAT-/, '') + ' ' + have + '→' + want);
+      });
       if (Object.keys(f).length) {
         updateRow_('Responses', r._row, f);
         Object.keys(f).forEach(function (k) { r[k] = f[k] === undefined ? r[k] : String(f[k]).replace(/^'/, ''); });
         r.correct = f.correct !== undefined ? f.correct : r.correct;
         if (f.profile) r.profile = f.profile;
-        var onlyTime = Object.keys(f).every(function (k) { return k === 'profile' || k === 'pace_ratio' || k === 'time_to_answer_sec' || k === 'left_sec' || k === 'flags'; });
-        if (onlyTime) retimed++; else if (f.correct === undefined) cellsFixed++;
+        var onlyTime = Object.keys(f).every(function (k) { return k === 'profile' || k === 'pace_ratio' || k === 'time_to_answer_sec' || k === 'left_sec' || k === 'flags' || k === 'unit' || k === 'topic'; });
+        if (onlyTime) { if (!Object.keys(f).every(function (k) { return k === 'unit' || k === 'topic'; })) retimed++; } else if (f.correct === undefined) cellsFixed++;
         touched[sid] = true;
       }
     });
@@ -165,7 +173,9 @@ function regradeAll_() {
   });
   _formCache = {};
   var msg = 'Re-graded ' + regraded + ' answers (key changes) in ' + totals + ' attempts; repaired ' + cellsFixed + ' answer rows, ' + evFixed + ' event cells; re-timed ' + retimed + ' rows (time to answer + Time_Norms)';
+  if (rel.length) msg += '; relabelled ' + rel.length + ' answers (skill tags, score unchanged)';
   if (chg.length) msg += ' — changed: ' + chg.slice(0, 12).join('; ') + (chg.length > 12 ? '; +' + (chg.length - 12) + ' more' : '');
+  if (rel.length) console.log('RELABEL: ' + rel.join('; '));
   console.log('REGRADE: ' + msg + (log.length ? '\n' + log.join('\n') : ''));
   return msg;
 }

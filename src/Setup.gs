@@ -56,7 +56,9 @@ var EXPECTED_HEADERS = {
              // #32: live progress (written at every autosave) · hidden = Yes → out of Report / Student_Report / Topic_Summary / teacher lists
              'progress', 'hidden',
              // #44: leaving the test window etc. per part (JSON; blank = no data)
-             'integrity'],
+             'integrity',
+             // #57: the new items (swapped in by a data round) this attempt got; blank = the old ones
+             'swap_items'],
   Part_Log: ['session_id', 'student_code', 'form_id', 'attempt_no', 'part', 'started_at', 'ended_at', 'end_reason', 'time_used_min', 'sitting_no'],
   Report: null,
   Responses: ['session_id', 'student_code', 'form_id', 'attempt_no', 'qid', 'part', 'display_no', 'unit', 'topic', 'final_answer',
@@ -72,7 +74,9 @@ var EXPECTED_HEADERS = {
   Questions: ['qid', 'form_id', 'part', 'display_no', 'orig_no', 'key', 'unit', 'topic', 'topic_name', 'topic2', 'practice',
               'representation', 'difficulty', 'tag_status',
               // added in the SAT round:
-              'type', 'orig_module', 'key_source', 'flags'],
+              'type', 'orig_module', 'key_source', 'flags',
+              // #57: "→ <new qid>" = replaced by a data round, kept only for past attempts
+              'retired'],
   Forms: ['form_id', 'exam', 'part', 'part_title', 'n_questions', 'time_limit_min', 'calculator', 'source',
           // SAT round 2: Drive file of the form (filled automatically when blank; may also be typed to point at another file)
           'data_file_id'],
@@ -135,7 +139,7 @@ function checkSheet_() {
   formIds_().forEach(function (fid) {
     var fd = formData_(fid);
     fd.profile.parts.forEach(function (p) {
-      var n = fd.questions.filter(function (q) { return q.part === p.part; }).length;
+      var n = liveQs_(fd).filter(function (q) { return q.part === p.part; }).length; // #57 retired items are for past attempts only
       var r = formsRows.filter(function (x) { return String(x.form_id) === fid && String(x.part) === p.part; })[0];
       if (!r) { out.push('✗ Forms: no row for ' + fid + ' part ' + p.part); problems++; }
       else if (Number(r.n_questions) !== n) { out.push('! Forms: ' + fid + ' part ' + p.part + ' says n=' + r.n_questions + ', data file has ' + n); }
@@ -215,8 +219,8 @@ function importQuestions_() {
  *  otherwise the row is rebuilt from the data file. Rows for qids no longer in the data are dropped.
  *  A key Minh changed on an item that moved to a new qid follows the item (only when the identity is unique).
  *  Forms whose rows already match are not touched; forms with no rows yet are left to importQuestions_. */
-function questionIdent_(r) {
-  return ['orig_module', 'orig_no', 'key_source', 'type', 'topic'].map(function (k) {
+function questionIdent_(r, noTopic) {
+  return ['orig_module', 'orig_no', 'key_source', 'type', 'topic'].filter(function (k) { return !(noTopic && k === 'topic'); }).map(function (k) {
     var v = r[k]; if (k === 'type' && (v === '' || v === undefined || v === null)) v = 'mcq';
     return String(v === undefined || v === null ? '' : v).replace(/^'/, '').trim();
   }).join('|');
@@ -231,7 +235,7 @@ function resyncQuestions_() {
   formIds_().forEach(function (fid) {
     var rows = byForm[fid] || [];
     if (!rows.length) return;
-    var byQid = {}, byIdent = {}, dataQids = {}, stale = false, kept = 0, rebuilt = 0, carried = 0, dropped = 0, mine = [];
+    var byQid = {}, byIdent = {}, dataQids = {}, stale = false, kept = 0, rebuilt = 0, carried = 0, dropped = 0, relabelled = 0, mine = [];
     rows.forEach(function (r) {
       byQid[String(r.qid).trim()] = r;
       var id = questionIdent_(r); byIdent[id] = byIdent.hasOwnProperty(id) ? null : r;
@@ -241,10 +245,17 @@ function resyncQuestions_() {
       var want = questionRow_(fid, q), r = byQid[q.qid];
       if (r && questionIdent_(r) === questionIdent_(want)) {
         var o = {}; t.headers.forEach(function (h) { if (h) o[h] = keepCell_(r[h]); });
+        if (t.headers.indexOf('retired') >= 0 && String(r.retired || '') !== want.retired) { o.retired = want.retired; stale = true; } // #57
         mine.push(o); kept++; return;
       }
+      if (r && questionIdent_(r, true) === questionIdent_(want, true)) { // #57 same item, new skill tag: Minh's key and edits stay
+        var o2 = {}; t.headers.forEach(function (h) { if (h) o2[h] = keepCell_(r[h]); });
+        ['unit', 'topic', 'topic_name', 'retired'].forEach(function (k) { if (t.headers.indexOf(k) >= 0) o2[k] = want[k]; });
+        log.push(fid + ': ' + q.qid + ' skill ' + r.topic + ' → ' + String(want.topic).replace(/^'/, ''));
+        mine.push(o2); stale = true; relabelled++; return;
+      }
       stale = true; rebuilt++;
-      var old = byIdent[questionIdent_(want)];
+      var old = q.replaces ? null : byIdent[questionIdent_(want)]; // #57 a new item (new qid) never takes another row's key
       var oldKey = old ? String(old.key).replace(/^'/, '').trim() : '';
       if (old && oldKey !== '' && !(old.key instanceof Date) && oldKey !== String(want.key).replace(/^'/, '')) {
         want.key = txt_(oldKey); carried++; log.push(fid + ': key ' + oldKey + ' kept for ' + old.qid + ' → ' + q.qid);
@@ -255,7 +266,7 @@ function resyncQuestions_() {
     if (rows.length !== mine.length) stale = true;
     if (!stale) return;
     changed[fid] = true; out = out.concat(mine);
-    log.unshift(fid + ': ' + kept + ' rows kept, ' + rebuilt + ' rebuilt from the data file, ' + dropped + ' dropped, ' + carried + ' Sheet keys carried');
+    log.unshift(fid + ': ' + kept + ' rows kept, ' + relabelled + ' re-labelled (skill), ' + rebuilt + ' rebuilt from the data file, ' + dropped + ' dropped, ' + carried + ' Sheet keys carried');
   });
   var forms = Object.keys(changed);
   if (!forms.length) return 'Questions: every form matches its data file';
@@ -275,6 +286,7 @@ function questionRow_(fid, q) {
     topic2: txt_(t.topic2), practice: t.practice, representation: t.representation, difficulty: t.difficulty, tag_status: t.tag_status || 'est',
     type: q.type || 'mcq', orig_module: q.orig_module || '',
     key_source: txt_(Array.isArray(q.key_source) ? q.key_source.join('|') : (q.key_source === undefined ? '' : q.key_source)),
-    flags: (t.flags || []).join(',')
+    flags: (t.flags || []).join(','),
+    retired: q.retired ? '→ ' + (q.replaced_by || '') : '' // #57
   };
 }

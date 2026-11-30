@@ -26,9 +26,11 @@ import argparse, base64, csv, io, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TAXONOMY = None
 QUESTION_FIELDS = ['qid', 'part', 'display_no', 'orig_no', 'orig_module', 'type', 'stem_html', 'passage_html', 'figures', 'choices', 'key',
-                   'key_source', 'tags']
+                   'key_source', 'tags',
+                   # #57 swapped items: the old one stays (retired + replaced_by) for past attempts; the new one has a NEW qid
+                   'retired', 'replaced_by', 'replaces']
 CSV_FIELDS = ['qid', 'form_id', 'part', 'display_no', 'orig_no', 'key', 'unit', 'topic', 'topic_name', 'topic2', 'practice',
-              'representation', 'difficulty', 'tag_status', 'type', 'orig_module', 'key_source', 'flags']
+              'representation', 'difficulty', 'tag_status', 'type', 'orig_module', 'key_source', 'flags', 'retired']
 SIZE_WARN_FILE = 2.5 * 1024 * 1024   # one Data_*.gs: pasting gets slow, keep it below this
 SIZE_WARN_TOTAL = 8 * 1024 * 1024    # all Data_*.gs together: an Apps Script project tops out around 10 MB
 WATERMARKS = re.compile(r'flash\s*sat|stewie', re.I)
@@ -189,11 +191,23 @@ def validate(bank, profile, form_dir):
             for f in q.get('figures', []):
                 if WATERMARKS.search(f.get('file', '')):
                     errs.append('%s: figure file name contains a source name: %s' % (qid, f.get('file')))
+    # #57 a retired item must point to its replacement (same part + position) and vice versa
+    byid = {q.get('qid'): q for q in qs}
+    for q in qs:
+        if q.get('retired'):
+            r = byid.get(q.get('replaced_by'))
+            if not r or r.get('replaces') != q.get('qid') or r.get('part') != q.get('part') or r.get('display_no') != q.get('display_no'):
+                errs.append('%s: retired, but replaced_by %r is not its replacement at the same position' % (q.get('qid'), q.get('replaced_by')))
+        if q.get('replaces'):
+            o = byid.get(q.get('replaces'))
+            if not o or not o.get('retired') or o.get('replaced_by') != q.get('qid'):
+                errs.append('%s: replaces %r, which is not retired with replaced_by = this qid' % (q.get('qid'), q.get('replaces')))
+    live = [q for q in qs if not q.get('retired')]
     for pid, p in parts.items():
-        n = sum(1 for q in qs if q.get('part') == pid)
+        n = sum(1 for q in live if q.get('part') == pid)
         if p.get('n') and n != p['n']:
             warns.append('part %s: %d questions in bank, profile says %d' % (pid, n, p['n']))
-        nos = sorted(q.get('display_no') for q in qs if q.get('part') == pid)
+        nos = sorted(q.get('display_no') for q in live if q.get('part') == pid)
         if nos != list(range(1, n + 1)):
             warns.append('part %s: display_no not 1..%d: %s' % (pid, n, nos))
     return errs, warns
@@ -205,9 +219,10 @@ LITERAL_RE = re.compile(r'(?:const (FORM_\w+) = JSON\.parse\(|function (FORM_\w+
 def registry_profile(data):
     """Profile as the registry keeps it: part.n = questions in the data file."""
     prof = json.loads(json.dumps(data['profile']))
+    live = [q for q in data['questions'] if not q.get('retired')]   # #57 retired items are for past attempts only
     for p in prof['parts']:
-        p['n'] = sum(1 for q in data['questions'] if q['part'] == p['part'])
-    prof['n_total'] = len(data['questions'])
+        p['n'] = sum(1 for q in live if q['part'] == p['part'])
+    prof['n_total'] = len(live)
     return prof
 
 
@@ -313,8 +328,12 @@ def main():
                          'tag_status': t.get('tag_status', 'est'), 'type': q.get('type', 'mcq'),
                          'orig_module': q.get('orig_module', ''),
                          'key_source': '|'.join(q['key_source']) if isinstance(q.get('key_source'), list) else q.get('key_source', ''),
-                         'flags': ','.join(t.get('flags') or [])})
+                         'flags': ','.join(t.get('flags') or []),
+                         'retired': ('→ ' + q.get('replaced_by', '')) if q.get('retired') else ''})
     reg, sizes = write_registry(a.out)
+    nret = sum(1 for q in out_qs if q.get('retired'))
+    if nret:
+        print('    %d retired item(s) kept for past attempts: %s' % (nret, ', '.join('%s → %s' % (q['qid'], q.get('replaced_by')) for q in out_qs if q.get('retired'))))
     print('OK  %s: %d questions (%s), figures %.0f KB, %s = %.0f KB' % (
         form_id, len(out_qs), ', '.join('%s=%d' % (p['part'], sum(1 for q in out_qs if q['part'] == p['part'])) for p in profile['parts']),
         fig_bytes / 1024, os.path.basename(gs_path), os.path.getsize(gs_path) / 1024))

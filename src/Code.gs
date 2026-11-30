@@ -12,7 +12,7 @@
 
 var SHEET_ID = '1J4hiHL4qq-lcSlMZtzAwssIYpX36Wgff5NGhAYUZekY';           // "Test Zone – Data" (minhtranipad@gmail.com)
 var FORM_FILES_FOLDER_ID = '1Nd3X_obFvl8Tkw_zweZA4sNp0-ITtLAo';      // Drive: Test Zone › Test Zone - Form Files (private)
-var APP_VERSION = 'v1.18 (2026-11-26, Refresh + logo = Home, iPad Pencil / finger + wide divider, mistake type on the go-over screen)';
+var APP_VERSION = 'v1.18.1 (2026-11-30, swapped items: old attempts keep theirs, new attempts get the new ones; skill re-labels)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -291,6 +291,33 @@ function formData_(formId) {
   fd.questions.forEach(function (q) { if (Object.prototype.hasOwnProperty.call(keys, q.qid)) { q.key_data = q.key; q.key = keys[q.qid]; } });
   return (_formCache[formId] = fd);
 }
+/* ---- #57 swapped items ----
+   A data round may replace an item: the old one stays in the form file (retired: true, replaced_by) so past attempts keep
+   their questions, keys and results; the new one has a NEW qid (replaces) at the same part + position. A new attempt gets
+   the new items and Sessions.swap_items lists them; an attempt without that list (all attempts made before the form file
+   had the new items) keeps the old ones — also when it is resumed after the swap. */
+function hasSwaps_(fd) { return !!fd && fd.questions.some(function (q) { return q.retired || q.replaces; }); }
+/** The questions of a new attempt (no retired item). */
+function liveQs_(fd) { return fd.questions.filter(function (q) { return !q.retired; }); }
+/** The new items a new attempt gets (comma list for Sessions.swap_items; '' when the form has none). */
+function swapItemsNew_(fd) {
+  var by = {}, out = []; fd.questions.forEach(function (q) { by[q.qid] = q; });
+  liveQs_(fd).forEach(function (q) { for (var x = q; x && x.replaces; x = by[x.replaces]) if (out.indexOf(x.qid) < 0) out.push(x.qid); }); // chain r1 → r2: both
+  return out.join(',');
+}
+/** The questions of one attempt (session = Sessions row; null = a new attempt). */
+function sessionQs_(fd, session) {
+  if (!fd) return [];
+  if (!hasSwaps_(fd)) return fd.questions;
+  if (!session) return liveQs_(fd);
+  var got = {}; String(session.swap_items || '').split(',').forEach(function (x) { x = x.trim(); if (x) got[x] = 1; });
+  return fd.questions.filter(function (q) {
+    if (q.replaces && !got[q.qid]) return false;                         // a new item this attempt did not get
+    if (q.retired && q.replaced_by && got[q.replaced_by]) return false;  // an old item this attempt had replaced
+    return true;
+  });
+}
+
 /** The data file exactly as built (no Sheet overrides) — for checkSheet / importQuestions comparisons. */
 function formDataRaw_(formId) {
   if (Object.prototype.hasOwnProperty.call(_rawCache, formId)) return _rawCache[formId];
@@ -605,7 +632,7 @@ function getTest(code, formId, opts) {
   if (!trackAllows_(st.track, fullProfile.exam, formId) && !hasAssignment_(codeN, formId, scope)) throw new Error('FORM: This test is not part of your program.');
   var profile = scopedProfile_(fullProfile, scope);
   var inScope = {}; profile.parts.forEach(function (p) { inScope[p.part] = 1; });
-  var questions = fd.questions.filter(function (q) { return inScope[q.part]; });
+  var questions = liveQs_(fd).filter(function (q) { return inScope[q.part]; }); // a new attempt; a resumed one: below (#57)
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -631,11 +658,13 @@ function getTest(code, formId, opts) {
       session = {
         session_id: sid, student_code: codeN, form_id: formId, attempt_no: attemptNo, scope: scope,
         started_at: nowIso_(), status: 'in_progress', total_questions: questions.length,
-        device: txt_(String(opts.device || '').slice(0, 60)), events_saved: 0, last_saved_at: nowIso_(), copy_token: copy // m6: text (#21)
+        device: txt_(String(opts.device || '').slice(0, 60)), events_saved: 0, last_saved_at: nowIso_(), copy_token: copy, // m6: text (#21)
+        swap_items: swapItemsNew_(fd) // #57 the new items this attempt gets (blank = the form has none / older attempt)
       };
       appendObjects_('Sessions', [session]);
     }
   } finally { lock.releaseLock(); }
+  if (resumed) questions = sessionQs_(fd, session).filter(function (q) { return inScope[q.part]; }); // #57 its own items
 
   var s = getSettings_();
   var desmosKey = desmosKey_();
@@ -997,7 +1026,7 @@ function routeAfter_(formId, partId, state) {
   var rule = (fd.profile.routing || []).filter(function (r) { return r.from === partId; })[0];
   if (!rule) return null;
   var ans = (state.parts && state.parts[partId] && state.parts[partId].ans) || {};
-  var correct = fd.questions.filter(function (q) { return q.part === partId && isCorrect_(q, ans[q.qid]); }).length;
+  var correct = liveQs_(fd).filter(function (q) { return q.part === partId && isCorrect_(q, ans[q.qid]); }).length;
   return correct >= Number(rule.min_correct) ? rule.hard : rule.easy;
 }
 
@@ -1261,7 +1290,7 @@ function gradeSession_(session, state, events) {
   seq.forEach(function (partId) {
     var part = profile.parts.filter(function (p) { return p.part === partId; })[0];
     if (!part) return;
-    var qs = fd.questions.filter(function (q) { return q.part === partId; });
+    var qs = sessionQs_(fd, session).filter(function (q) { return q.part === partId; }); // #57 this attempt's items
     var ps = (state && state.parts && state.parts[partId]) || {};
     var pEvents = events.filter(function (e) { return String(e.part) === partId; })
                         .sort(function (a, b) { return (Number(a.t_ms) || 0) - (Number(b.t_ms) || 0); });
