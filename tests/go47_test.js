@@ -177,7 +177,7 @@ const SAT = 'MOCK-SAT98', TC = 'TEACH-47-GO';
   await page.click('#pen-bar [data-pt="clear"]'); const p3b = await px(); check(p3b.n === 0, 'Clear drawing → empty');
   await page.click('#pen-bar [data-pt="undo"]'); await page.click('#btn-next'); await sleep(400);
   const p4 = await px(); check(p4.n === 0, 'next question → the drawing is gone');
-  await page.click('#pen-bar [data-pt="off"]');
+  await page.click('#pen-tog');
   const ch = await page.$('#qwrap .q.on .ch'); if (ch) { await ch.click(); check(await ch.evaluate(e => e.classList.contains('sel')), 'Pen off → a click picks a choice again (not saved)'); }
 
   console.log('[the screenshot for Minh: Details open + notes + pen]');
@@ -186,11 +186,11 @@ const SAT = 'MOCK-SAT98', TC = 'TEACH-47-GO';
   await page.keyboard.type('Area = '); await page.keyboard.type('$'); await page.waitForSelector('#nt-ed .mq.mq-focused'); await page.keyboard.type('1/2'); await page.keyboard.press('ArrowRight'); await page.keyboard.type('bh');
   await page.keyboard.press('Escape'); await page.keyboard.type(' → check the units');
   await page.evaluate(() => { const p = document.getElementById('notes-panel'); p.style.left = '24px'; p.style.top = (document.getElementById('tmain').offsetTop + 260) + 'px'; p.style.width = '420px'; p.style.height = '220px'; });
-  await page.click('#tool-pen'); const bx2 = await (await page.$('#scr-test canvas.pen-cv')).boundingBox();
+  await page.click('#pen-tog'); const bx2 = await (await page.$('#scr-test canvas.pen-cv')).boundingBox();
   await page.click('#pen-bar [data-pc="red"]'); await page.mouse.move(bx2.x + 120, bx2.y + 95); await page.mouse.down(); for (let i = 1; i <= 14; i++) await page.mouse.move(bx2.x + 120 + i * 22, bx2.y + 98 + (i % 2) * 3); await page.mouse.up();
   await page.click('#pen-bar [data-pc="yellow"]'); await page.mouse.move(bx2.x + 120, bx2.y + 60); await page.mouse.down(); await page.mouse.move(bx2.x + 420, bx2.y + 60); await page.mouse.up();
   await sleep(300); await shot(page, 'g47_minh_details_notes_pen');
-  await page.click('#pen-bar [data-pt="off"]'); await page.click('#notes-x');
+  await page.click('#pen-tog'); await page.click('#notes-x');
 
   console.log('[browser Back stays in the app]');
   await page.goBack(); await page.waitForSelector('#scr-result.on .rgrid', { timeout: 5000 }).catch(() => {});

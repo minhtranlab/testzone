@@ -722,4 +722,64 @@ canvas.pen-cv { position: absolute; left: 0; top: 0; z-index: 30; pointer-events
 .tt-l { font-weight: 700; min-width: 130px; } .tt-one .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .tt-notes { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ink-2); }
 .cg-mt { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: #e8edfb; color: #2a3f9e; font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+/* #59 pen bar copied from SAT Math Lib (#109 colours, #124 icons set A — the shared design for Minh's apps) */
+#pen-bar #pen-del[hidden] { display: none; }
+#pen-bar .pb-colors { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+#pen-bar .pb-gap { width: 10px; font-style: normal; }
+#pen-bar .pb-c { width: 32px; height: 32px; flex: none; }
+#pen-bar .pb-c.pb-hl { border-radius: 8px; }
+#pen-bar .pb-i { width: 44px; height: 44px; min-height: 0; flex: none; display: inline-grid; place-items: center; padding: 0; background: #fff; border: 1.5px solid #cfd4df; border-radius: 10px; color: var(--ink, #1b2230); cursor: pointer; }
+#pen-bar .pb-i svg { width: 26px; height: 26px; overflow: visible; pointer-events: none; }
+#pen-bar .pb-i.on, #pen-bar .pb-i.pb-finger.on { background: #e4e9fb; border-color: #324dc7; color: #324dc7; }
+#pen-bar .pb-i[aria-disabled="true"] { opacity: .38; }
+#pen-bar .pb-i[hidden] { display: none; }
+#pen-bar .pb-pen .i-on, #pen-bar .pb-pen.on .i-off { display: none; }
+#pen-bar .pb-pen.on .i-on { display: block; }
+@media (max-width: 600px) { #pen-bar { padding: 6px 12px; } #pen-bar .pb-i { width: 40px; height: 40px; } #pen-bar .pb-i svg { width: 24px; height: 24px; } }
+/* #59 blank paper in the teacher go-over (SML #111): one screen of white space under every question, both panes of a split
+   screen; the pen layer covers it. Student screens unchanged. */
+#scr-test.going .q.on:not(.split)::after, #scr-test.going .q.on.split .q-side::after, #scr-test.going .q.on.split .q-pass::after { content: ""; display: block; height: 100vh; }
+/* #59 fold the go-over top bar (SML #114): a small chevron; folded = one thin line (+ the chevron); kept in this browser */
+#scr-test.going #view-bar { position: relative; padding-right: 60px; }
+.fold-btn { display: none; }
+#scr-test.going .fold-btn { display: inline-flex; align-items: center; justify-content: center; position: absolute; right: 12px; top: 50%; margin-top: -15px; width: 36px; height: 30px; padding: 0;
+  border: 1.5px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink-2); cursor: pointer; }
+#scr-test.going .fold-btn:hover { background: #f3f4f7; }
+#scr-test.going.fold-top #view-bar { height: 22px; min-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+#scr-test.going.fold-top #view-bar > :not(.fold-btn) { display: none !important; }
+#scr-test.going.fold-top #view-bar .fold-btn { top: 1px; margin-top: 0; height: 20px; width: 44px; border-width: 1px; }
+#scr-test.going.fold-top #view-bar .fold-btn svg { transform: rotate(180deg); }
+/* #59 student profile */
+.stu-link { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted 1.5px; text-underline-offset: 3px; text-align: left; }
+.stu-link:hover { color: var(--blue); }
+.prof-sub { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--ink-2); margin: -4px 0 14px; }
+.prof-acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+.prof-sec { margin: 0 0 16px; padding: 0 18px 14px; }
+.prof-sec > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; padding: 14px 0 8px; list-style: none; }
+.prof-sec > summary::-webkit-details-marker { display: none; }
+.prof-sec > summary::before { content: "▸"; color: var(--ink-2); width: 14px; flex: none; }
+.prof-sec[open] > summary::before { content: "▾"; }
+.prof-sec > summary h2 { margin: 0; font-size: 19px; }
+.tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.prof-page .attempts { width: 100%; }
+.prof-page .small { font-size: 13px; }
+.sk-bar { width: 22%; min-width: 80px; } .sk-bar i { display: block; height: 9px; border-radius: 5px; background: #2e8b57; }
+.sk-bar { background-image: linear-gradient(#e7e9ef, #e7e9ef); background-size: calc(100% - 16px) 9px; background-position: 8px center; background-repeat: no-repeat; }
+.sk-bar i { margin: 0 8px; max-width: calc(100% - 16px); }
+.prof-sk tr.sk-weak .sk-bar i { background: #d0263c; } .prof-sk tr.sk-good td:first-child { color: var(--ink-2); }
+.tr-up { color: #1f8a4c; font-weight: 700; } .tr-down { color: #d0263c; font-weight: 700; }
+.prof-mist { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } .prof-mist h3 { margin: 4px 0 8px; font-size: 16px; }
+@media (max-width: 760px) { .prof-mist { grid-template-columns: 1fr; } }
+.prof-go { white-space: nowrap; } .prof-go .btn-plain { margin-right: 8px; }
+.prof-edit .field { max-width: 360px; } .prof-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 14px; }
+.pf-conf { background: #fff8e6; border: 1.5px solid #f0c36d; border-radius: 10px; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pf-conf.err { background: #fdecee; border-color: #e8a1aa; }
+.sc-chart svg { width: 100%; max-width: 720px; height: auto; display: block; }
+.sc-grid { stroke: #e7e9ef; stroke-width: 1; } .sc-ax { font: 11px "Noto Sans", Arial, sans-serif; fill: #6b7280; } .sc-gap { font: italic 11px "Noto Sans", Arial, sans-serif; fill: #9aa1ad; }
+path.sc-t { stroke: #1b2230; stroke-width: 2.5; } circle.sc-t { fill: #1b2230; }
+path.sc-rw { stroke: #324dc7; stroke-width: 2; } circle.sc-rw { fill: #324dc7; }
+path.sc-m { stroke: #ea580c; stroke-width: 2; } circle.sc-m { fill: #ea580c; }
+.sc-key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; margin: 4px 0 12px; }
+.sc-key span::before { content: ""; display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.sc-key .k-t::before { background: #1b2230; } .sc-key .k-rw::before { background: #324dc7; } .sc-key .k-m::before { background: #ea580c; } .sc-key .muted::before { display: none; }
 </style>

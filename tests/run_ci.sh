@@ -37,6 +37,10 @@ run node refresh53_test.js                      # #53 v1.18 part 1: Refresh (tea
 run node ipad53_test.js                         # #53 v1.18 part 2: Apple Pencil draws at once, finger scrolls, Finger draws switch, 32 px divider 25-75 % (port of SML ipad107)
 run node mistake53_test.js                      # #53 v1.18 part 3: Mistake select / class popover + Set all, Undo, keys 1-7, note, wrong / blank only; students see the tags; Report tab column
 run node swap57_test.js                         # #57 v1.18.1 swapped items: old attempts keep theirs (keys, results), new attempts get the new ones, Questions rows + retired, skill re-label only
+run node pen59_test.js                          # #59 v1.19 part 1: pen bar icons set A, one Pen button, Redo, 4 pens + 3 highlighters under the ink, Finger draws off by default
+run node paper59_test.js                        # #59 v1.19 part 2: blank paper under each go-over question (both panes, the pen covers it), fold the top bar (kept)
+run node site59_test.js                         # #59 v1.19 part 3: Pages wrapper manifest (standalone, white, Brand icons), apple tags, safe-area frame
+run node profile59_test.js                      # #59 v1.19 part 4: student profile (history + chart, skills + trend, mistake types, attempts, edit name/classes, change code everywhere)
 run node guard_test.js
 run node grid_proof.js
 run node report_sheet_test.js

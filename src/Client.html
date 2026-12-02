@@ -1069,11 +1069,14 @@
     };
   }
   function refreshView(btn) {
-    var box = btn.closest('.t-refresh'), key = box.getAttribute('data-rkey'), m = /^(res|cls|t):(.*)$/.exec(key); if (!m) return;
+    var box = btn.closest('.t-refresh'), key = box.getAttribute('data-rkey'), m = /^(res|cls|t|prof):(.*)$/.exec(key); if (!m) return;
     var done = function () { var b = $('.t-refresh[data-rkey="' + key + '"] .t-rbtn'); if (b) { b.disabled = false; b.textContent = 'Refresh'; } };
     btn.disabled = true; btn.textContent = 'Refreshing…';
     var fail = function (e) { toast(errMsg(e), 3000); done(); }, back;
-    if (m[1] === 'res') {
+    if (m[1] === 'prof') {                                              // #59 the student profile
+      back = keepView($('#result-body'));
+      call('teacherStudentProfile', A.code, m[2]).then(function (d) { if (!A.prof || A.prof.student.code !== m[2]) return; A.prof = d; renderProfile(); stamp(key); back(); }).catch(fail);
+    } else if (m[1] === 'res') {
       var R = A.result || {}, sid = R.session_id; back = keepView($('#result-body'));
       call(R.teacher ? 'teacherResult' : 'getResult', A.code, sid).then(function (res) {
         if (!$('#scr-result').classList.contains('on') || !A.result || A.result.session_id !== sid) return;
@@ -1096,6 +1099,127 @@
         stamp(key); done(); back();
       }).catch(fail);
     }
+  }
+  /* ================= #59 student profile (Math Gym #45 / SAT Math Lib idea, for mock tests) =================
+     Every student name on the teacher pages → one page (‹ Back = where it was opened). One server call. Sections fold. */
+  function stuLink(code, name) { return code ? '<button type="button" class="stu-link" data-stu="' + esc(code) + '" title="Open ' + esc(name) + '\'s profile">' + esc(name) + '</button>' : esc(name); }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.stu-link'); if (!b || !A.teacher) return;
+    e.preventDefault(); e.stopPropagation(); openProfile(b.getAttribute('data-stu'));
+  }, true);
+  /** A function that brings back the page the profile was opened from (tab, class screen, result page; scroll). */
+  function profBackHere() {
+    var y = [$('#scr-result').scrollTop, window.scrollY || 0, ($('#scr-teacher') || {}).scrollTop || 0];
+    if ($('#scr-teacher').classList.contains('on')) { var tab = A.tTab || 'students'; return function () { show('scr-teacher'); tTab(tab === 'classes' || tab === 'assign' ? tab : 'students'); if (tab !== 'classes' && tab !== 'assign') renderTeacher(); $('#scr-teacher').scrollTop = y[2]; window.scrollTo(0, y[1]); }; }
+    if ($('#result-body .cls-page') && A.cls) { var C = A.cls; return function () { A.cls = C; show('scr-result'); renderClass(); $('#scr-result').scrollTop = y[0]; window.scrollTo(0, y[1]); }; }
+    if ($('#result-body .prof-page') && A.prof) { var P = A.prof, bk = A.profBack; return function () { A.prof = P; A.profBack = bk; show('scr-result'); renderProfile(); }; }
+    if (A.result && $('#result-body .res-page')) { var R = A.result; return function () { show('scr-result'); renderResult(R); $('#scr-result').scrollTop = y[0]; window.scrollTo(0, y[1]); }; }
+    return function () { show('scr-teacher'); showTeacher(); };
+  }
+  function openProfile(code) {
+    var back = profBackHere();
+    show('scr-result'); window.scrollTo(0, 0); $('#scr-result').scrollTop = 0;
+    $('#result-body').innerHTML = '<div class="page"><div class="spinner"></div><p class="lead center">Loading the profile…</p></div>';
+    call('teacherStudentProfile', A.code, code).then(function (d) { UPD['prof:' + d.student.code] = Date.now(); A.prof = d; A.profBack = back; A.profEdit = false; renderProfile(); })
+      .catch(function (e) { toast(errMsg(e), 4000); back(); });
+  }
+  var PROF_OPEN = { hist: true, skills: true, mist: true, att: true, edit: false };
+  function profSec(k, title, body, extra) { return '<details class="card prof-sec" data-sec="' + k + '"' + (PROF_OPEN[k] ? ' open' : '') + '><summary><h2>' + title + '</h2>' + (extra || '') + '</summary>' + body + '</details>'; }
+  function scoreChart(hist) {
+    var pts = hist.filter(function (x) { return x.sat; }); if (pts.length < 1 || !pts.some(function (x) { return x.total || x.est_rw || x.est_math; })) return '';
+    var W = 640, H = 220, L = 46, R = 16, T = 14, B = 34, n = pts.length;
+    var X = function (i) { return n === 1 ? (L + (W - R)) / 2 : L + i * (W - L - R) / (n - 1); };
+    var Y1 = function (v) { return T + (1600 - v) * (H - T - B) / 1200; }, Y2 = function (v) { return T + (800 - v) * (H - T - B) / 600; };
+    var line = function (key, Y, cls) {
+      var d = '', on = false, dots = '';
+      pts.forEach(function (p, i) { var v = p[key]; if (!v) { on = false; return; } d += (on ? ' L' : ' M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); on = true; dots += '<circle class="' + cls + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="4"><title>' + esc(p.title) + ' · ' + esc(p.date) + ': ' + v + '</title></circle>'; });
+      return (d ? '<path class="' + cls + '" d="' + d + '" fill="none"/>' : '') + dots;
+    };
+    var grid = [400, 800, 1200, 1600].map(function (v) { return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y1(v) + '" y2="' + Y1(v) + '" class="sc-grid"/><text x="' + (L - 6) + '" y="' + (Y1(v) + 4) + '" class="sc-ax" text-anchor="end">' + v + '</text>'; }).join('');
+    var xs = pts.map(function (p, i) { var an = pts.length < 2 ? 'middle' : !i ? 'start' : i === pts.length - 1 ? 'end' : 'middle';   // first / last label stays inside the box
+      return '<text x="' + X(i).toFixed(1) + '" y="' + (H - 12) + '" class="sc-ax" text-anchor="' + an + '">' + esc(String(p.date).slice(0, 6)) + '</text>' + (p.total || p.est_rw || p.est_math ? '' : '<text x="' + X(i).toFixed(1) + '" y="' + (H - B - 6) + '" class="sc-gap" text-anchor="' + an + '">not estimated</text>'); }).join('');
+    return '<div class="sc-chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Estimated scores per attempt">' + grid + xs + line('total', Y1, 'sc-t') + line('est_rw', Y2, 'sc-rw') + line('est_math', Y2, 'sc-m') + '</svg>' +
+      '<div class="sc-key"><span class="k-t">Total (400–1600)</span><span class="k-rw">RW (200–800)</span><span class="k-m">Math (200–800)</span><span class="muted">A gap = not estimated (not reliable or not every module taken).</span></div></div>';
+  }
+  function renderProfile() {
+    var d = A.prof, s = d.student, rk = 'prof:' + s.code;
+    var h = brandBar('res-home', '‹ Back', rk) + '<div class="page res-page prof-page">';
+    h += '<h1>' + esc(s.name) + '</h1><p class="prof-sub"><span>' + esc(s.code) + '</span>' + (s.track ? '<span>' + esc(s.track) + '</span>' : '') +
+      '<span>Classes: ' + (s.classes.length ? s.classes.map(function (c) { return esc(c.name); }).join(', ') : '<i>none</i>') + '</span>' +
+      '<span>Last test: ' + (d.last ? esc(d.last.title) + (d.last.scope_label ? ' · ' + esc(d.last.scope_label) : '') + ' · ' + esc(d.last.date) : '<i>none yet</i>') + '</span>' + (s.active ? '' : '<span class="tag abandoned">locked</span>') + '</p>';
+    h += '<div class="prof-acts"><button type="button" class="btn-blue" id="pf-assign">New assignment for ' + esc(s.name.split(' ')[0]) + '</button>' +
+      (d.last && d.last.available ? '<button type="button" class="btn-outline" id="pf-latest">Open latest result</button>' : '') +
+      '<button type="button" class="btn-outline" id="pf-edit">Edit</button></div>';
+    // score history
+    var hb = scoreChart(d.history) + (d.history.length ? '<div class="tbl-wrap"><table class="attempts prof-hist"><tr><th>Date</th><th>Test</th><th>Right</th><th>RW</th><th>Math</th><th>Estimated score</th></tr>' + d.history.slice().reverse().map(function (x) {
+      var est = x.total ? '<b>' + x.total + '</b> <span class="muted">(RW ' + x.est_rw + ' · Math ' + x.est_math + ')</span>' : (x.est_rw || x.est_math) ? (x.est_rw ? 'RW <b>' + x.est_rw + '</b> ' : '') + (x.est_math ? 'Math <b>' + x.est_math + '</b>' : '') :
+        '<span class="muted" title="' + esc((x.reasons || []).join(', ')) + '">' + (x.sat ? 'not estimated' : '—') + '</span>';
+      return '<tr><td>' + esc(x.date) + '</td><td>' + esc(x.title) + (x.scope_label ? ' <span class="muted">· ' + esc(x.scope_label) + '</span>' : '') + '</td><td>' + x.right + '/' + x.n + ' <span class="muted">(' + x.pct + '%)</span></td><td>' + esc(x.rw || '—') + '</td><td>' + esc(x.math || '—') + '</td><td>' + est + '</td></tr>';
+    }).join('') + '</table></div>' : '<p class="muted">No finished test yet.</p>');
+    h += profSec('hist', 'Score history', hb, '<span class="muted">' + d.n_attempts + (d.n_attempts === 1 ? ' test' : ' tests') + '</span>');
+    // skills
+    var tr = { up: '<span class="tr-up" title="better in the latest test">▲</span>', down: '<span class="tr-down" title="worse in the latest test">▼</span>', same: '<span class="muted" title="about the same">=</span>' };
+    var sb = d.skills.length ? '<div class="tbl-wrap"><table class="attempts prof-sk"><tr><th>Skill</th><th>Area</th><th>Right</th><th class="sk-barh"></th><th>Trend</th><th>Latest test</th></tr>' + d.skills.map(function (k) {
+      return '<tr class="' + (k.pct < 50 ? 'sk-weak' : k.pct >= 80 ? 'sk-good' : '') + '"><td>' + esc(k.name) + ' <span class="muted">' + esc(k.code) + '</span></td><td>' + esc(k.unit) + '</td><td>' + k.k + '/' + k.t + ' <span class="muted">' + k.pct + '%</span></td>' +
+        '<td class="sk-bar"><i style="width:' + k.pct + '%"></i></td><td>' + (tr[k.trend] || '<span class="muted" title="one test only">–</span>') + '</td><td>' + esc(k.last) + '</td></tr>';
+    }).join('') + '</table></div><p class="muted small">Weakest first. Trend = the latest test with this skill against all the earlier ones (10 points or more).</p>' : '<p class="muted">No skills yet.</p>';
+    h += profSec('skills', 'Skills across all tests', sb);
+    // mistakes
+    var seq = function (per) { return d.history.map(function (x, i) { return per[i] ? per[i] : 0; }).join(' · '); };
+    var mb = '<div class="prof-mist"><div><h3>Automatic</h3>' + (d.auto.length ? '<table class="attempts"><tr><th>Type</th><th>Total</th><th>Per test (oldest → newest)</th></tr>' + d.auto.map(function (t) {
+      return '<tr><td>' + esc(t.label) + '</td><td><b>' + t.n + '</b></td><td class="muted">' + seq(t.per) + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">None.</p>') + '</div>' +
+      '<div><h3>Your tags (go-over)</h3>' + (d.tags.length ? '<table class="attempts"><tr><th>Mistake</th><th>Total</th><th>Per test</th></tr>' + d.tags.map(function (t) {
+        return '<tr><td>' + esc(t.type) + (t.notes.length ? '<div class="muted small">' + t.notes.map(esc).join(' · ') + '</div>' : '') + '</td><td><b>' + t.n + '</b></td><td class="muted">' + seq(t.per) + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">No tags yet. Tag a wrong answer on the go-over screen (Mistake).</p>') + '</div></div>';
+    h += profSec('mist', 'Mistake types', mb);
+    // attempts
+    var ab = d.attempts.length ? '<div class="tbl-wrap"><table class="attempts prof-att"><tr><th>Test</th><th>Parts</th><th>Date</th><th>Score</th><th>Estimated</th><th>Time used</th><th></th></tr>' + d.attempts.map(function (a) {
+      return '<tr><td>' + esc(a.title) + ' <span class="muted">#' + a.attempt_no + '</span></td><td>' + esc(a.scope_label || 'Whole test') + '</td><td>' + esc(a.date) + '</td><td>' + a.right + '/' + a.n + (a.sat && a.rw && a.math ? ' <span class="muted">(RW ' + esc(a.rw) + ' · Math ' + esc(a.math) + ')</span>' : '') + '</td>' +
+        '<td>' + (a.est_total ? '<b>' + a.est_total + '</b>' : a.est_rw || a.est_math ? (a.est_rw ? 'RW ' + a.est_rw + ' ' : '') + (a.est_math ? 'Math ' + a.est_math : '') : '<span class="muted">' + (a.sat ? 'not estimated' : '—') + '</span>') + '</td>' +
+        '<td>' + (a.used !== undefined && a.used !== null ? esc(String(a.used)) + (a.limit ? ' / ' + a.limit : '') + ' min' : '—') + (a.sittings > 1 ? ' <span class="tag paused">' + a.sittings + ' sittings</span>' : '') + '</td>' +
+        '<td class="prof-go">' + (a.available ? '<button type="button" class="btn-plain pf-res" data-sid="' + esc(a.session_id) + '">Result</button><button type="button" class="btn-plain pf-go" data-sid="' + esc(a.session_id) + '" data-q="' + esc(a.first_wrong) + '">Go over</button>' : '<span class="muted">form not on Drive</span>') + '</td></tr>';
+    }).join('') + '</table></div>' : '<p class="muted">No finished test yet.</p>';
+    h += profSec('att', 'Attempts', ab);
+    // edit
+    var eb = '<div class="prof-edit"><label class="cl-lbl">Name<input class="field" id="pf-name" maxlength="60" value="' + esc(s.name) + '"></label>' +
+      '<div class="cl-lbl">Classes</div><div class="cl-pick">' + (s.all_classes.length ? s.all_classes.map(function (c) { return '<label><input type="checkbox" class="pf-cls" value="' + esc(c.id) + '"' + (c.member ? ' checked' : '') + '> ' + esc(c.name) + (c.active ? '' : ' <span class="muted">(archived)</span>') + '</label>'; }).join('') : '<span class="muted">No classes yet.</span>') + '</div>' +
+      '<div class="prof-row"><button type="button" class="btn-blue" id="pf-save">Save</button><span class="muted" id="pf-msg"></span></div>' +
+      '<div class="cl-lbl">Change the code</div><p class="muted small">The student signs in with the new code. Every row in the Sheet changes to it; all results and history stay.</p>' +
+      '<div class="prof-row"><input class="field" id="pf-code" maxlength="24" placeholder="New code" autocapitalize="characters" spellcheck="false"><button type="button" class="btn-outline" id="pf-rename">Change code</button></div><div id="pf-confirm"></div></div>';
+    h += profSec('edit', 'Edit', eb);
+    h += '</div>';
+    $('#result-body').innerHTML = h;
+    $('#res-home').onclick = function () { var b = A.profBack; A.prof = null; (b || showTeacher)(); };
+    $$('#result-body .prof-sec').forEach(function (x) { x.addEventListener('toggle', function () { PROF_OPEN[x.getAttribute('data-sec')] = x.open; }); });
+    $('#pf-assign').onclick = function () { A.asForm = { codes: [s.code] }; show('scr-teacher'); A.tTab = 'assign'; tTab('assign'); };
+    var lt = $('#pf-latest'); if (lt) lt.onclick = function () { profOpenResult(d.last.session_id); };
+    $('#pf-edit').onclick = function () { PROF_OPEN.edit = true; var e = $('#result-body .prof-sec[data-sec="edit"]'); e.open = true; e.scrollIntoView({ block: 'start', behavior: 'smooth' }); $('#pf-name').focus(); };
+    $$('#result-body .pf-res').forEach(function (b) { b.onclick = function () { profOpenResult(b.getAttribute('data-sid')); }; });
+    $$('#result-body .pf-go').forEach(function (b) { b.onclick = function () { openReview(b.getAttribute('data-sid'), true, b.getAttribute('data-q') || null); }; });
+    $('#pf-save').onclick = function () {
+      var bt = $('#pf-save'); bt.disabled = true; $('#pf-msg').textContent = 'Saving…';
+      call('teacherStudentEdit', A.code, s.code, { name: $('#pf-name').value, classes: $$('#result-body .pf-cls:checked').map(function (x) { return x.value; }) })
+        .then(function (r) { if (r && r.ok === false) { $('#pf-msg').textContent = r.msg; bt.disabled = false; return; } A.prof = r; A.tdata = null; A.cdata = null; renderProfile(); toast('Saved', 1500); })
+        .catch(function (e) { $('#pf-msg').textContent = errMsg(e); bt.disabled = false; });
+    };
+    $('#pf-rename').onclick = function () {
+      var nc = String($('#pf-code').value || '').trim().toUpperCase();
+      if (!nc) { $('#pf-code').focus(); return; }
+      $('#pf-confirm').innerHTML = '<div class="pf-conf">Change <b>' + esc(s.code) + '</b> → <b>' + esc(nc) + '</b>? ' + esc(s.name) + ' signs in with the new code from now on. <button type="button" class="btn-blue" id="pf-yes">Yes, change it</button> <button type="button" class="btn-plain" id="pf-no">Cancel</button></div>';
+      $('#pf-no').onclick = function () { $('#pf-confirm').innerHTML = ''; };
+      $('#pf-yes').onclick = function () {
+        $('#pf-yes').disabled = true; $('#pf-yes').textContent = 'Changing…';
+        call('teacherStudentRename', A.code, s.code, nc).then(function (r) {
+          var n = Object.keys(r.renamed || {}).reduce(function (x, k) { return x + r.renamed[k]; }, 0);
+          A.prof = r; A.tdata = null; A.cdata = null; A.adata = null; renderProfile(); toast('Code changed to ' + r.student.code + ' (' + n + ' cells)', 3000);
+        }).catch(function (e) { $('#pf-confirm').innerHTML = '<div class="pf-conf err">' + esc(errMsg(e)) + '</div>'; });
+      };
+    };
+  }
+  function profOpenResult(sid) {
+    $('#result-body').innerHTML = '<div class="page"><div class="spinner"></div></div>';
+    A.resProf = A.prof ? { sid: sid, P: A.prof, bk: A.profBack } : null;
+    call('teacherResult', A.code, sid).then(function (r) { UPD['res:' + sid] = Date.now(); renderResult(r); })
+      .catch(function (e) { toast(errMsg(e)); renderProfile(); });
   }
   function logoHome() {
     if (A.teacher) { show('scr-teacher'); window.scrollTo(0, 0); A.tTab = 'students'; tTab('students'); showTeacher(); }
@@ -1168,7 +1292,7 @@
     A.mtMap = {}; (res.review || []).forEach(function (p) { p.questions.forEach(function (q) { if (q.mt) A.mtMap[q.qid] = q.mt; }); });
     if (!UPD['res:' + res.session_id]) UPD['res:' + res.session_id] = Date.now();
     var h = brandBar('res-home', teacher ? 'Back to students' : 'Back to My Tests', 'res:' + res.session_id) + '<div class="page res-page">';
-    h += '<h1>' + (teacher ? esc(res.student) + ' — Results' : 'Your Results') + '</h1>';
+    h += '<h1>' + (teacher ? (res.student_code ? stuLink(res.student_code, res.student) : esc(res.student)) + ' — Results' : 'Your Results') + '</h1>';
     h += '<p class="lead res-meta">' + esc(res.title || '') + (res.attempt ? ' · Attempt ' + res.attempt : '') + (res.date ? ' · ' + esc(res.date) : '') + '</p>';
     if (res.show === 'none') {
       h += '<p class="lead">Your test has been submitted. Your teacher will go over the results with you.</p></div>';
@@ -1250,6 +1374,8 @@
     b.innerHTML = h;
     $('#scr-result').scrollTop = 0;
     $('#res-home').onclick = teacher ? showTeacher : showHome;
+    var RP = A.resProf;                                                 // #59 opened from a profile → back to that profile
+    if (teacher && RP && RP.sid === res.session_id) { $('#res-home').textContent = '‹ Back to ' + RP.P.student.name; $('#res-home').onclick = function () { A.prof = RP.P; A.profBack = RP.bk; A.resProf = null; renderProfile(); }; }
     $$('#result-body [data-qid]').forEach(function (c) { c.onclick = function (ev) { ev.preventDefault(); openReview(res.session_id, teacher, c.getAttribute('data-qid')); }; });
     $$('#result-body .pr-tog').forEach(function (t) { t.onclick = function (ev) {               // #48: the practice line opens on a click
       ev.preventDefault(); var box = t.closest('li').querySelector('.pr-box'); if (!box) return;
@@ -1417,7 +1543,9 @@
     $('#view-bar').innerHTML = '<span class="go-id"><b>' + esc(q.code || '') + '</b>' + (q.skill ? ' · <span class="rv-skill">' + esc(q.skill) + '</span>' : '') + '</span>' +
       '<label class="go-wo' + (G.any ? '' : ' off') + '" title="' + (G.cls ? 'Questions wrong or blank for at least one student' : 'Wrong and blank questions') + '"><input type="checkbox" id="go-wrong"' + (G.wrong ? ' checked' : '') + (G.any ? '' : ' disabled') + '> Wrong only</label>' +
       '<span class="go-end">' + goMkHtml(G, q) +                         // #53 the mistake type, right before Details (kept together)
-      '<button type="button" class="btn-outline go-det" id="go-det" aria-expanded="' + !!G.drawer + '">' + (G.drawer ? 'Hide details' : 'Details') + '</button></span>';
+      '<button type="button" class="btn-outline go-det" id="go-det" aria-expanded="' + !!G.drawer + '">' + (G.drawer ? 'Hide details' : 'Details') + '</button></span>' +
+      foldBtn();                                                         // #59 fold the bar (SML #114)
+    foldApply();
     $('#fb-go').innerHTML = '<button type="button" class="btn-outline" id="go-stu" aria-pressed="' + sh + '">Student\'s answer</button>' +
       (k ? '<span class="go-key">Correct answer: <b>' + esc(k.join(' or ')) + '</b></span>' : '<button type="button" class="btn-blue" id="go-show">Show answer</button>');
     $('#fb-name').textContent = G.cls ? (G.d.student || '') : G.who;
@@ -1549,6 +1677,24 @@
   document.addEventListener('keydown', goMkKeys);
   document.addEventListener('click', function (e) { var G = VW && VW.go; if (G && G.mkOpen && !(e.target.closest && (e.target.closest('#go-mkpop') || e.target.closest('#go-mk-b')))) { G.mkOpen = false; var p = $('#go-mkpop'); if (p) p.hidden = true; var b = $('#go-mk-b'); if (b) b.setAttribute('aria-expanded', 'false'); } });
   function goRefresh() { if (VW && VW.go && A.view) { var c = curQ(); if (c) goBar(c); } }
+  /* ---------- #59 fold the go-over top bar (SAT Math Lib #114 / Math Gym #42): a small chevron at its right end;
+     folded = one thin line with the chevron, for more room on the iPad; open by default; remembered in this browser. ---------- */
+  var FOLD_KEY = 'tz_go_fold';
+  function foldGet() { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } }
+  function foldBtn() {
+    return '<button type="button" class="fold-btn" id="go-fold"><svg width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="M1.5 7.5L7 2l5.5 5.5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+  }
+  function foldApply() {
+    var on = foldGet(), sc = $('#scr-test'), b = $('#go-fold');
+    sc.classList.toggle('fold-top', on);
+    if (b) { var t = on ? 'Open the top bar' : 'Fold the top bar'; b.title = t; b.setAttribute('aria-label', t); b.setAttribute('aria-expanded', on ? 'false' : 'true'); }
+    var p = $('#go-mkpop'); if (p && on) p.hidden = true;
+    setTimeout(function () { if (VW && VW.go && VW.go.drawer) goDrPos(); if (PEN.cv) penSoon(); }, 0);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#go-fold'); if (!b) return;
+    e.preventDefault(); try { localStorage.setItem(FOLD_KEY, foldGet() ? '' : '1'); } catch (x) {} foldApply();
+  });
   function goDrPos() {
     var dr = $('#go-drawer'), tm = $('#tmain'), sc = $('#scr-test');
     dr.style.top = (tm.offsetTop || 0) + 'px'; dr.style.bottom = Math.max(0, sc.clientHeight - tm.offsetTop - tm.offsetHeight) + 'px';
@@ -1623,18 +1769,20 @@
      pane and stays when the divider is dragged or the pen is put away. 4 colours (yellow = highlighter), 2 widths, eraser,
      Select (draw a loop → dashed box → drag to move, Delete to remove), Undo, Clear. Gone when another question opens.
      Pointer events → mouse, finger and the iPad pencil. */
-  var PEN = { on: false, color: 'blue', w: 1, tool: 'pen', strokes: [], hist: [], cv: null, qid: null, sel: [], lasso: null, raf: 0, ro: null, penSeen: false, fling: 0 };
+  var PEN = { on: false, bar: false, color: 'blue', w: 1, tool: 'pen', strokes: [], hist: [], redo: [], cv: null, qid: null, sel: [], lasso: null, raf: 0, ro: null, penSeen: false, fling: 0 };
   /* #53 iPad (copied from SAT Math Lib #107): the Apple Pencil draws at once, a finger scrolls the pane under it (GoodNotes
      style). A finger draws only until a Pencil has been seen (phones, iPads without a pen) — or always / never by the
      "✋ Finger draws" switch (kept on this device). The layer sits over both panes, so the finger scroll is done here. */
   function penFingerPref() { try { return localStorage.getItem('tz_finger_draws') || ''; } catch (e) { return ''; } }
-  function penFingerDraws() { var p = penFingerPref(); return p === 'on' ? true : p === 'off' ? false : !PEN.penSeen; }
+  function penFingerDraws() { return penFingerPref() === 'on'; }          // #59 (SML #111): OFF unless "on" is saved on this device
   function penFingerSync() {
     var on = penFingerDraws(), b = $('#pen-finger');
     $('#scr-test').classList.toggle('finger-scrolls', !on);
     if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   }
-  var PEN_C = { blue: '#1f5fd6', red: '#d0263c', green: '#1f8a4c', yellow: 'rgba(245,196,0,0.38)' };
+  /* #59 (SML #109): 4 pens + 3 highlighters (see-through, wide, drawn under the ink) */
+  var PEN_C = { black: '#1b1b1b', blue: '#1f5fd6', red: '#d0263c', green: '#1f8a4c', yellow: 'rgba(245,196,0,0.38)', pink: 'rgba(255,111,181,0.34)', lgreen: 'rgba(110,214,110,0.36)' };
+  var PEN_HL = { yellow: 1, pink: 1, lgreen: 1 };
   function penPanes() {
     var q = curQ(), b = q && qBox(q.qid); if (!b) return [];
     return b.classList.contains('split') ? [$('.q-pass', b), $('.q-side', b)].filter(Boolean) : [$('#tmain')];
@@ -1655,7 +1803,7 @@
   function penRemove() {
     if (PEN.cv && PEN.cv.parentNode) PEN.cv.parentNode.removeChild(PEN.cv);
     if (PEN.ro) { try { PEN.ro.disconnect(); } catch (e) {} PEN.ro = null; }
-    PEN.cv = null; PEN.strokes = []; PEN.hist = []; PEN.sel = []; PEN.lasso = null;
+    PEN.cv = null; PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null;
   }
   function penCanvas() {
     if (!PEN.cv || !PEN.cv.parentNode) {
@@ -1688,9 +1836,9 @@
     var g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, cr = c.getBoundingClientRect();
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, c._w, c._h);
     var k = penZ();
-    PEN.strokes.forEach(function (s) {
+    PEN.strokes.filter(function (s) { return PEN_HL[s.c]; }).concat(PEN.strokes.filter(function (s) { return !PEN_HL[s.c]; })).forEach(function (s) { // highlighters first
       var p = penScreen(s); if (!p || !p.length) return;
-      var hl = s.c === 'yellow', z = k / (s.z || 1);
+      var hl = !!PEN_HL[s.c], z = k / (s.z || 1);
       g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = PEN_C[s.c];
       g.lineWidth = (hl ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * z;
       g.beginPath(); g.moveTo(p[0][0] - cr.left, p[0][1] - cr.top);
@@ -1704,8 +1852,15 @@
       g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#555'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(PEN.lasso[0][0] - cr.left, PEN.lasso[0][1] - cr.top);
       PEN.lasso.forEach(function (q) { g.lineTo(q[0] - cr.left, q[1] - cr.top); }); g.stroke(); g.restore();
     }
+    var d = $('#pen-del'); if (d) d.hidden = !PEN.sel.length;
+    penUndoSync();
   }
-  function penSnap() { PEN.hist.push(JSON.parse(JSON.stringify(PEN.strokes))); if (PEN.hist.length > 60) PEN.hist.shift(); }
+  function penUndoSync() {                                             // #59 (SML #124) Undo / Redo look off when there is nothing to do
+    var u = $('#pen-undo'), r = $('#pen-redo');
+    if (u) u.setAttribute('aria-disabled', PEN.hist.length ? 'false' : 'true');
+    if (r) r.setAttribute('aria-disabled', PEN.redo.length ? 'false' : 'true');
+  }
+  function penSnap() { PEN.hist.push(JSON.parse(JSON.stringify(PEN.strokes))); if (PEN.hist.length > 60) PEN.hist.shift(); PEN.redo = []; } // a new action empties Redo
   function inPoly(pt, poly) {
     var x = pt[0], y = pt[1], ins = false;
     for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -1790,33 +1945,43 @@
     }, { passive: false });
   }
   function penNewQuestion(qid) {
-    PEN.strokes = []; PEN.hist = []; PEN.sel = []; PEN.lasso = null; PEN.qid = qid;
+    PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null; PEN.qid = qid; penUndoSync();
     if (PEN.cv) setTimeout(function () { if (PEN.cv) { penObserve(); penSize(); } }, 0);
     if (PEN.on) setTimeout(function () { if (PEN.on) penCanvas(); }, 0);
   }
-  function penSet(on) {
+  /** Open (true) or close the pen: the bar + the drawing. Closing = pen off and the bar hidden (top Pen tool, next question, Exit). */
+  function penSet(on) { PEN.bar = !!on; penOn(!!on); }
+  /** #59 (SML #124) the pen on / off with the bar left open (the Pen button; a colour, width, Eraser or Select turns it on). */
+  function penOn(on) {
     PEN.on = !!on;
     $('#scr-test').classList.toggle('pen-on', PEN.on);
-    $('#pen-bar').hidden = !PEN.on; $('#tool-pen').classList.toggle('active', PEN.on);
+    $('#pen-bar').hidden = !PEN.bar; $('#tool-pen').classList.toggle('active', PEN.bar);
+    var tg = $('#pen-tog');
+    if (tg) { tg.classList.toggle('on', PEN.on); tg.setAttribute('aria-pressed', PEN.on ? 'true' : 'false'); tg.title = PEN.on ? 'Pen on · tap to turn it off' : 'Pen off · tap to turn it on'; }
     if (!PEN.on) { PEN.sel = []; PEN.lasso = null; if (PEN.cv) penSize(); }   // the drawing stays visible (pen put away)
     if (PEN.on) { hideHlToolbar(); penCanvas(); penFingerSync(); try { var sl = window.getSelection(); if (sl) sl.removeAllRanges(); } catch (x) {} }
+    penBarSync();
     if (VW && VW.go && VW.go.drawer) goDrPos();                         // the pen bar moves the question area down
   }
   function penBarSync() {
     $$('#pen-bar [data-pc]').forEach(function (b) { b.classList.toggle('on', PEN.tool === 'pen' && b.getAttribute('data-pc') === PEN.color); });
     $$('#pen-bar [data-pw]').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-pw') === PEN.w); });
-    $('#pen-bar [data-pt="eraser"]').classList.toggle('on', PEN.tool === 'eraser');
-    $('#pen-bar [data-pt="select"]').classList.toggle('on', PEN.tool === 'select');
+    $('#pen-bar [data-pt="eraser"]').classList.toggle('on', PEN.on && PEN.tool === 'eraser');   // a tool is lit only while the pen is on
+    $('#pen-bar [data-pt="select"]').classList.toggle('on', PEN.on && PEN.tool === 'select');
+    penUndoSync();
   }
   function penDelSel() { if (!PEN.sel.length) return; penSnap(); PEN.strokes = PEN.strokes.filter(function (s) { return PEN.sel.indexOf(s) < 0; }); PEN.sel = []; penDraw(); }
   function initPen() {
-    $('#tool-pen').onclick = function () { penSet(!PEN.on); };
-    $$('#pen-bar [data-pc]').forEach(function (b) { b.onclick = function () { PEN.color = b.getAttribute('data-pc'); PEN.tool = 'pen'; PEN.sel = []; penDraw(); penBarSync(); }; });
-    $$('#pen-bar [data-pw]').forEach(function (b) { b.onclick = function () { PEN.w = +b.getAttribute('data-pw'); if (PEN.tool !== 'pen') PEN.tool = 'pen'; penBarSync(); }; });
+    $('#tool-pen').onclick = function () { penSet(!PEN.bar); };
+    var onAuto = function () { if (!PEN.on) penOn(true); };              // a colour / width / Eraser / Select turns the pen on
+    $$('#pen-bar [data-pc]').forEach(function (b) { b.onclick = function () { PEN.color = b.getAttribute('data-pc'); PEN.tool = 'pen'; PEN.sel = []; onAuto(); penDraw(); penBarSync(); }; });
+    $$('#pen-bar [data-pw]').forEach(function (b) { b.onclick = function () { PEN.w = +b.getAttribute('data-pw'); if (PEN.tool !== 'pen') PEN.tool = 'pen'; PEN.sel = []; onAuto(); penDraw(); penBarSync(); }; });
     $$('#pen-bar [data-pt]').forEach(function (b) { b.onclick = function () {
       var t = b.getAttribute('data-pt');
-      if (t === 'eraser' || t === 'select') { PEN.tool = PEN.tool === t ? 'pen' : t; PEN.sel = []; penDraw(); }
-      else if (t === 'undo') { if (PEN.hist.length) { PEN.strokes = PEN.hist.pop(); PEN.sel = []; penDraw(); } }
+      if (t === 'pen') { penOn(!PEN.on); return; }
+      if (t === 'eraser' || t === 'select') { PEN.tool = PEN.on && PEN.tool === t ? 'pen' : t; PEN.sel = []; onAuto(); penDraw(); }
+      else if (t === 'undo') { if (PEN.hist.length) { PEN.redo.push(JSON.parse(JSON.stringify(PEN.strokes))); PEN.strokes = PEN.hist.pop(); PEN.sel = []; penDraw(); } }
+      else if (t === 'redo') { if (PEN.redo.length) { PEN.hist.push(JSON.parse(JSON.stringify(PEN.strokes))); PEN.strokes = PEN.redo.pop(); PEN.sel = []; penDraw(); } }
       else if (t === 'clear') { if (PEN.strokes.length) { penSnap(); PEN.strokes = []; PEN.sel = []; penDraw(); } }
       else if (t === 'del') penDelSel();
       else if (t === 'off') penSet(false);
@@ -2142,6 +2307,7 @@
 
   /* ================= teacher mode (Settings → teacher_code) ================= */
   function showTeacher() {
+    A.resProf = null;
     show('scr-teacher');
     if (A.tTab === 'classes' || A.tTab === 'assign') { tTab(A.tTab); return; }
     $('#t-list').innerHTML = '<div class="spinner"></div>';
@@ -2155,7 +2321,7 @@
     var list = (A.tdata || []).filter(function (s) { return !f || (s.name + ' ' + s.code).toLowerCase().indexOf(f) >= 0; });
     var h = '';
     list.forEach(function (s) {
-      h += '<div class="card t-card"><h3><span>' + esc(s.name) + ' <span class="muted">· ' + esc(s.code) + ' · ' + esc(s.track) + (s.active ? '' : ' · locked') + '</span></span><span class="muted">' +
+      h += '<div class="card t-card"><h3><span>' + stuLink(s.code, s.name) + ' <span class="muted">· ' + esc(s.code) + ' · ' + esc(s.track) + (s.active ? '' : ' · locked') + '</span></span><span class="muted">' +
         (s.attempts.length ? s.attempts.length + (s.attempts.length === 1 ? ' attempt' : ' attempts') : 'no attempts yet') + '</span></h3>';
       if (s.attempts.length) {
         h += '<table class="attempts"><tr><th>Test</th><th>Attempt</th><th>Date</th><th>Score</th><th></th><th></th></tr>' + s.attempts.map(function (a) {
@@ -2213,7 +2379,7 @@
         return '<label class="as-chip"><input type="radio" name="as-cls" value="' + esc(c.class_id) + '"' + (F.class_id === c.class_id ? ' checked' : '') + '> Class ' + esc(c.name) + ' <span class="muted">(' + c.n + ')</span></label>'; }).join('') +
         '<label class="as-chip"><input type="radio" name="as-cls" value=""' + (!F.class_id ? ' checked' : '') + '> Students below</label></div>' : '') +
       '<div class="cl-pick as-stu"' + (F.class_id ? ' hidden' : '') + '>' + r.students.map(function (s) {
-        return '<label><input type="checkbox" class="as-st" value="' + esc(s.code) + '"' + ((F.codes || []).indexOf(s.code) >= 0 ? ' checked' : '') + '> ' + esc(s.name) + '</label>'; }).join('') + '</div>' +
+        return '<label><input type="checkbox" class="as-st" value="' + esc(s.code) + '"' + ((F.codes || []).indexOf(s.code) >= 0 ? ' checked' : '') + '> ' + stuLink(s.code, s.name) + '</label>'; }).join('') + '</div>' +
       '<div class="as-row"><label class="cl-lbl">Due date <span class="muted">(optional)</span><input type="date" id="as-due" class="field t-filter" value="' + esc(F.due || '') + '"></label>' +
       '<label class="cl-lbl as-note">Note <span class="muted">(optional)</span><input id="as-note" class="field t-filter" maxlength="200" value="' + esc(F.note || '') + '" placeholder="e.g. Do it before Saturday\'s class"></label></div>' +
       '<p class="cl-err" id="as-err"></p><button type="button" class="btn-blue" id="as-go">Assign</button></div>';
@@ -2331,20 +2497,20 @@
     // each member: which attempt + module times
     h += '<div class="card cls-mem"><table class="attempts cls-times"><tr><th>Student</th><th>Attempt</th><th>Module</th><th>Right</th><th>Solving</th><th>Checking / review</th><th>Left</th><th>Left the test</th></tr>';
     d.members.forEach(function (m) {
-      if (!m.taken) { h += '<tr class="cls-nt"><td>' + esc(m.name) + '</td><td colspan="7" class="muted">not taken</td></tr>'; return; }
+      if (!m.taken) { h += '<tr class="cls-nt"><td>' + stuLink(m.code, m.name) + '</td><td colspan="7" class="muted">not taken</td></tr>'; return; }
       var pick = m.attempts.length > 1 ? '<select class="cls-att" data-code="' + esc(m.code) + '">' + m.attempts.map(function (a) { return '<option value="' + esc(a.session_id) + '"' + (a.session_id === m.session_id ? ' selected' : '') + '>' + esc(a.label) + '</option>'; }).join('') + '</select>' :
         esc((m.attempts[0] || {}).label || '');
       var mods = (m.modules || []).filter(function (t) { return inSec(t.part); });
-      if (!mods.length) { h += '<tr class="cls-nt"><td>' + esc(m.name) + '</td><td colspan="7" class="muted">not taken</td></tr>'; return; }
+      if (!mods.length) { h += '<tr class="cls-nt"><td>' + stuLink(m.code, m.name) + '</td><td colspan="7" class="muted">not taken</td></tr>'; return; }
       mods.forEach(function (t, i) {
-        h += '<tr>' + (i ? '<td></td><td></td>' : '<td><b>' + esc(m.name) + '</b></td><td>' + pick + '</td>') + '<td>' + esc(t.title) + ' · ' + clk(t.clock) + '</td><td>' + t.right + '/' + t.n + '</td><td>' + clk(t.solving) + '</td><td>' + clk(t.checking) + '</td><td>' + clk(t.left) + '</td><td class="cls-ig">' + esc(t.left_ig === undefined || t.left_ig === null ? '—' : t.left_ig) + '</td></tr>';
+        h += '<tr>' + (i ? '<td></td><td></td>' : '<td><b>' + stuLink(m.code, m.name) + '</b></td><td>' + pick + '</td>') + '<td>' + esc(t.title) + ' · ' + clk(t.clock) + '</td><td>' + t.right + '/' + t.n + '</td><td>' + clk(t.solving) + '</td><td>' + clk(t.checking) + '</td><td>' + clk(t.left) + '</td><td class="cls-ig">' + esc(t.left_ig === undefined || t.left_ig === null ? '—' : t.left_ig) + '</td></tr>';
       });
     });
     h += '</table></div>';
     h += '<div class="t-tabs cls-tabs"><button type="button" data-tab="go"' + (C.tab === 'go' ? ' class="on"' : '') + '>What to go over</button><button type="button" data-tab="grid"' + (C.tab === 'grid' ? ' class="on"' : '') + '>Grid</button></div>';
     var byId = {}; d.questions.forEach(function (q) { byId[q.qid] = q; });
     if (C.tab === 'go') {
-      h += '<div class="card cls-go"><table class="attempts"><tr><th>Question</th><th>Skill</th><th>Wrong / blank</th>' + d.members.map(function (m) { return '<th>' + esc(m.name) + '</th>'; }).join('') + '</tr>' +
+      h += '<div class="card cls-go"><table class="attempts"><tr><th>Question</th><th>Skill</th><th>Wrong / blank</th>' + d.members.map(function (m) { return '<th>' + stuLink(m.code, m.name) + '</th>'; }).join('') + '</tr>' +
         d.order.filter(function (id) { return inSec(byId[id].part); }).map(function (id) { var q = byId[id];
           var who = d.members.filter(function (m) { var c = q.cells[m.code]; return c && c.st !== 'none' && c.st !== 'right'; }).map(function (m) { return m.name; });
           return '<tr class="go-row' + (q.wrong ? '' : ' ok') + '"><td><button type="button" class="qchip ' + (q.wrong ? 'wrong' : 'right') + '" data-qid="' + esc(q.qid) + '">' + esc(q.code) + '</button></td><td class="cls-skill">' + esc(q.skill || q.topic) + '</td><td>' +
@@ -2359,7 +2525,7 @@
         return d.members.some(function (m) { var c = q.cells[m.code]; if (!c || c.st === 'none') return false;
           return on.some(function (k) { return k === 'wrong' ? c.st !== 'right' : k === 'lf' ? !!c.lf : c.b === k; }); });
       });
-      h += '<div class="card cls-grid"><table class="attempts"><tr><th>Question</th>' + d.members.map(function (m) { return '<th>' + esc(m.name) + '</th>'; }).join('') + '</tr>' +
+      h += '<div class="card cls-grid"><table class="attempts"><tr><th>Question</th>' + d.members.map(function (m) { return '<th>' + stuLink(m.code, m.name) + '</th>'; }).join('') + '</tr>' +
         rows.map(function (q) { return '<tr><td><button type="button" class="qchip ' + (q.wrong ? 'wrong' : 'right') + '" data-qid="' + esc(q.qid) + '">' + esc(q.code) + '</button></td>' +
           d.members.map(function (m) { return '<td>' + cellHtml(q.cells[m.code]) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' +
         (rows.length ? '' : '<p class="empty">No question matches.</p>') + gridKeyHtml() + '</div>';

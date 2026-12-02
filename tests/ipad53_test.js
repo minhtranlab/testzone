@@ -1,6 +1,6 @@
 // #53 part 2 (v1.18, port of SAT Math Lib tests/ipad107_test.js): on the teacher go-over with the pen on, the Apple Pencil
 // draws at once (no text selection, no highlight toolbar), a finger scrolls the pane under it (GoodNotes style); a finger
-// draws until a Pencil has been seen, or always / never with the "✋ Finger draws" switch (kept on this device); TZ's own
+// draws only with the "✋ Finger draws" switch on (#59: OFF when nothing is saved, kept on this device); TZ's own
 // pen (both panes, Select / move, colours) unchanged. The split divider (teacher go-over + student test): a 32 px target,
 // 48 px grip, drag by offset, 25–75 %. Pencil = synthetic PointerEvents (pointerType 'pen'); finger = real CDP touches.
 process.env.DATA_DIR = process.env.DATA_DIR || require('./paths').WORK + '/gas_sat98';
@@ -42,7 +42,7 @@ const side = p => p.$eval('#qwrap .q.on .q-side', e => { const r = e.getBounding
       const { page, ctx, cdp } = await goOver('ipad');
       await page.tap('#tool-pen'); await sleep(150);
       check(!!(await page.$('canvas.pen-cv')) && await page.$eval('#pen-finger', e => e.offsetParent !== null), 'Pen on → the layer + a "✋ Finger draws" switch in the pen bar');
-      check(!(await page.$eval('#scr-test', e => e.classList.contains('finger-scrolls'))) && await page.$eval('#pen-finger', e => e.getAttribute('aria-pressed')) === 'true', 'no Pencil seen yet → a finger still draws');
+      check(await page.$eval('#scr-test', e => e.classList.contains('finger-scrolls')) && await page.$eval('#pen-finger', e => e.getAttribute('aria-pressed')) === 'false', 'nothing saved → "Finger draws" off: a finger scrolls (#59)');
       const us = await page.$eval('#qwrap .q.on .q-side .stem, #qwrap .q.on .q-side', e => { const s = getComputedStyle(e); return (s.webkitUserSelect || s.userSelect); });
       check(/^none/.test(us), 'pen on → the question text cannot be selected (user-select: ' + us + ')');
       const stylusBlocked = await page.evaluate(() => { const c = document.querySelector('canvas.pen-cv'), e = new Event('touchstart', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'touches', { value: [{ touchType: 'stylus', clientX: 10, clientY: 10 }] }); c.dispatchEvent(e); return e.defaultPrevented; });
@@ -80,26 +80,30 @@ const side = p => p.$eval('#qwrap .q.on .q-side', e => { const r = e.getBounding
       check(await page.evaluate(() => localStorage.getItem('tz_finger_draws')) === 'off' && await page.$eval('#scr-test', e => e.classList.contains('finger-scrolls')), 'tap again → off (a finger scrolls), kept = off');
       console.log('[TZ pen tools still there]');
       await page.tap('#pen-bar [data-pt="select"]');
-      check(await page.$$eval('#pen-bar [data-pc]', a => a.length) === 4 && await page.$eval('#pen-bar [data-pt="select"]', b => b.classList.contains('on')), 'colours + Select stay in the pen bar');
+      check(await page.$$eval('#pen-bar [data-pc]', a => a.length) === 7 && await page.$eval('#pen-bar [data-pt="select"]', b => b.classList.contains('on')), 'colours + Select stay in the pen bar');
       await page.tap('#pen-bar [data-pt="select"]');
       await page.tap('#pen-finger');                                          // leave it on (same device)
-      await page.tap('#pen-bar [data-pt="off"]'); await sleep(100);
+      await page.tap('#pen-tog'); await sleep(100);
       const us2 = await page.$eval('#qwrap .q.on .q-side .stem, #qwrap .q.on .q-side', e => { const s = getComputedStyle(e); return s.webkitUserSelect || s.userSelect; });
       check(!/none/.test(us2), 'Pen off → text can be selected again (' + us2 + ')');
       await page.tap('#btn-next').catch(() => page.click('#go-next')); await sleep(300);
-      await page.tap('#tool-pen'); await sleep(100);
+      await page.tap('#pen-tog'); await sleep(100);
       check(await page.$eval('#pen-finger', e => e.getAttribute('aria-pressed')) === 'true', 'next question: the switch is remembered on this device (on)');
       await page.evaluate(() => { try { localStorage.removeItem('tz_finger_draws'); } catch (e) {} });
       await ctx.close();
     }
 
-    console.log('[iPad with no Pencil: a finger draws]');
+    console.log('[iPad with no Pencil: a finger scrolls until "Finger draws" is on (#59)]');
     {
       const { page, ctx, cdp } = await goOver('ipad-portrait');
       await page.tap('#tool-pen'); await sleep(150);
       const b = await (await page.$('canvas.pen-cv')).boundingBox(), k0 = await ink(page);
       await finger(cdp, b.x + 60, b.y + 120, b.x + 360, b.y + 140);
-      check(await ink(page) > k0 + 100, 'finger drag → a stroke (no Pencil seen, switch untouched)');
+      check(await ink(page) === k0, 'nothing saved: a finger drag draws nothing');
+      await sleep(400); await page.tap('#pen-finger'); await sleep(150);
+      check(await page.evaluate(() => localStorage.getItem('tz_finger_draws')) === 'on', 'switch on → kept (on)');
+      await finger(cdp, b.x + 60, b.y + 120, b.x + 360, b.y + 140);
+      check(await ink(page) > k0 + 100, '"Finger draws" on → a finger drag draws');
       check(await noSel(page), 'no selection / toolbar');
       await ctx.close();
     }

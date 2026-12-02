@@ -97,22 +97,29 @@
 
     <div id="view-bar" class="rv-info"></div>
     <div id="pen-bar" role="toolbar" aria-label="Pen" hidden>
-      <span class="pb-l">Pen</span>
-      <button type="button" class="pb-c on" data-pc="blue" title="Blue" style="--c:#1f5fd6"></button>
-      <button type="button" class="pb-c" data-pc="red" title="Red" style="--c:#d0263c"></button>
-      <button type="button" class="pb-c" data-pc="green" title="Green" style="--c:#1f8a4c"></button>
-      <button type="button" class="pb-c" data-pc="yellow" title="Yellow highlighter" style="--c:#f5c400"></button>
+      <button type="button" class="pb-i pb-pen on" data-pt="pen" id="pen-tog" aria-pressed="true" aria-label="Pen" title="Pen on · tap to turn it off"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.8 4.6a2.3 2.3 0 0 1 3.3 0l1.3 1.3a2.3 2.3 0 0 1 0 3.3L9 19.6l-4.9 1.1 1.1-4.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 6.4l4.6 4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.8 4.6a2.3 2.3 0 0 1 3.3 0l1.3 1.3a2.3 2.3 0 0 1 0 3.3L9 19.6l-4.9 1.1 1.1-4.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M13 6.4l4.6 4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.6 3.6l16.8 16.8" stroke="#fff" stroke-width="4.7" stroke-linecap="round"/><path d="M3.6 3.6l16.8 16.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
       <i class="pb-sep"></i>
-      <button type="button" class="pb-w on" data-pw="1" title="Thin"><b style="height:2px"></b></button>
-      <button type="button" class="pb-w" data-pw="2" title="Thick"><b style="height:5px"></b></button>
+      <button type="button" class="pb-i" data-pt="eraser" aria-label="Eraser" title="Eraser"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.6 4.7a2 2 0 0 1 2.8 0l3.9 3.9a2 2 0 0 1 0 2.8L12 19.7H8.2l-3.5-3.5a2 2 0 0 1 0-2.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 9.3l6.7 6.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.4 19.7H20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="pb-i" data-pt="select" aria-label="Select" title="Select: draw a loop around strokes, then drag them"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.4c4.4 0 7.8 2.3 7.8 5.1s-3.4 5.1-7.8 5.1-7.8-2.3-7.8-5.1S7.6 4.4 12 4.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.3 2.7" stroke-linecap="round"/><path d="M8 14.2c-1.9 1.2-2.2 3.6-.5 4.7 1.6 1 3.6.2 3.4-1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="pb-i" data-pt="del" id="pen-del" hidden aria-label="Delete" title="Delete the selected strokes"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.6 7.6h10.8l-.9 11.3a1.8 1.8 0 0 1-1.8 1.6H9.3a1.8 1.8 0 0 1-1.8-1.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4.6 7.6h14.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.6 7.6V5.4a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.4 11.2v5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.6 11.2v5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="pb-i" data-pt="undo" id="pen-undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4.8L4.6 9.2 9 13.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.6 9.2h9.6a5.3 5.3 0 0 1 0 10.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="pb-i" data-pt="redo" id="pen-redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 4.8l4.4 4.4-4.4 4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.4 9.2H9.8a5.3 5.3 0 0 0 0 10.6h3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="pb-i" data-pt="clear" aria-label="Clear drawing" title="Clear drawing (Undo brings it back)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.6 3.6h10.8a3 3 0 0 1 3 3v10.8a3 3 0 0 1-3 3H6.6a3 3 0 0 1-3-3V6.6a3 3 0 0 1 3-3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.2 9.2l5.6 5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.8 9.2l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <i class="pb-sep"></i>
-      <button type="button" class="pb-t" data-pt="eraser">Eraser</button>
-      <button type="button" class="pb-t" data-pt="select" title="Select: draw a loop around strokes, then drag them (Delete removes them)">Select</button>
-      <button type="button" class="pb-t" data-pt="undo">Undo</button>
-      <button type="button" class="pb-t" data-pt="clear">Clear drawing</button>
+      <button type="button" class="pb-i pb-finger" data-pt="finger" id="pen-finger" aria-pressed="false" aria-label="Finger draws" title="On: a finger draws too. Off: a finger scrolls, only the Apple Pencil draws"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.4 12.4V5a1.7 1.7 0 0 1 3.4 0v5.5l4 .8a2.6 2.6 0 0 1 2.1 2.9l-.6 4.3a3.4 3.4 0 0 1-3.4 2.9h-3.1a3.6 3.6 0 0 1-2.9-1.5l-2.4-3.4a1.6 1.6 0 0 1 2.4-2.1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14.6 4.6c.9-.9 1.9-.9 2.8 0s1.9.9 2.8 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <i class="pb-sep"></i>
-      <button type="button" class="pb-t pb-finger" data-pt="finger" id="pen-finger" aria-pressed="false" title="On: a finger draws too. Off: a finger scrolls, only the Apple Pencil draws">✋ Finger draws</button>
-      <button type="button" class="pb-t pb-off" data-pt="off">Pen off</button>
+      <button type="button" class="pb-i pb-w on" data-pw="1" aria-label="Thin" title="Thin"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 18.5L18.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      <button type="button" class="pb-i pb-w" data-pw="2" aria-label="Thick" title="Thick"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 18.5L18.5 5.5" stroke="currentColor" stroke-width="4.8" stroke-linecap="round"/></svg></button>
+      <span class="pb-colors" role="group" aria-label="Colours">
+        <button type="button" class="pb-c" data-pc="black" title="Black" style="--c:#1b1b1b"></button>
+        <button type="button" class="pb-c on" data-pc="blue" title="Blue" style="--c:#1f5fd6"></button>
+        <button type="button" class="pb-c" data-pc="red" title="Red" style="--c:#d0263c"></button>
+        <button type="button" class="pb-c" data-pc="green" title="Green" style="--c:#1f8a4c"></button>
+        <i class="pb-gap"></i>
+        <button type="button" class="pb-c pb-hl" data-pc="yellow" title="Yellow highlighter" style="--c:#f5c400"></button>
+        <button type="button" class="pb-c pb-hl" data-pc="pink" title="Pink highlighter" style="--c:#ff6fb5"></button>
+        <button type="button" class="pb-c pb-hl" data-pc="lgreen" title="Light green highlighter" style="--c:#7fdc7f"></button>
+      </span>
     </div>
     <main id="tmain">
       <div class="view" id="v-directions"></div>

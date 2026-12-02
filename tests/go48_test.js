@@ -63,7 +63,7 @@ const SAT = 'MOCK-SAT98', TC = 'TEACH-48-GO';
   let p2 = await px();
   check(Math.abs((p1.red[2] - p2.red[2]) - 60) <= 3 && Math.abs(p1.blue[2] - p2.blue[2]) <= 2, 'passage scrolled 60 px → its red stroke moved up ' + (p1.red[2] - p2.red[2]) + ' px, the blue one on the question stayed');
   await page.$eval('#qwrap .q.on .q-pass', e => { e.scrollTop = 0; }); await sleep(150);
-  await page.click('#pen-bar [data-pt="off"]');
+  await page.click('#pen-tog');
   check((await px()).n > 100, 'Pen off → the drawing stays on screen');
   const dv = await page.$eval('#qwrap .q.on .q-divider', e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 200 }; });
   await page.mouse.move(dv.x, dv.y); await page.mouse.down(); await page.mouse.move(dv.x - 120, dv.y, { steps: 6 }); await page.mouse.up(); await sleep(250);
@@ -73,7 +73,7 @@ const SAT = 'MOCK-SAT98', TC = 'TEACH-48-GO';
   await shot(page, 'r48_pen_divider_moved');
 
   console.log('[Select: lasso → move → Delete → Undo]');
-  await page.click('#tool-pen'); await page.click('#pen-bar [data-pt="select"]');
+  await page.click('#pen-bar [data-pt="select"]');                     // #59 Select turns the pen on
   const r0 = (await px()).red;
   await page.mouse.move(r0[1] - 130, r0[2] - 30); await page.mouse.down();
   for (const [dx, dy] of [[130, -30], [130, 30], [-130, 30], [-130, -30]]) await page.mouse.move(r0[1] + dx, r0[2] + dy, { steps: 4 });
@@ -93,7 +93,7 @@ const SAT = 'MOCK-SAT98', TC = 'TEACH-48-GO';
   await shot(page, 'r48_pen_select');
   await page.click('#btn-next'); await sleep(300);
   check((await px()).n === 0, 'next question → the drawing is gone');
-  await page.click('#pen-bar [data-pt="off"]');
+  await page.click('#pen-tog');
 
   console.log('[teacher highlight: green + cross out]');
   const selWords = (sel, n) => page.evaluate(([sel, n]) => { const root = document.querySelector(sel); const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && t.data.trim().length < n) ; const rg = document.createRange(); rg.setStart(t, 0); rg.setEnd(t, n); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); root.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }, [sel, n]);
