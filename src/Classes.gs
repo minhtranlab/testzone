@@ -53,7 +53,7 @@ function syncClassMirror_() {
   var n = 0;
   t.rows.forEach(function (r) {
     var want = (by[normCode_(r.student_code)] || []).join(', ');
-    if (String(r.classes || '') !== want) { t.sh.getRange(r._row, col + 1).setValue(want); n++; }
+    if (String(r.classes || '') !== want) { memoDrop_('Students'); t.sh.getRange(r._row, col + 1).setValue(want); n++; }
   });
   return n;
 }
@@ -103,7 +103,8 @@ function classSessions_(codes) {
 }
 
 /** Classes list: name, members, last activity (latest submitted, not hidden attempt of a member). */
-function teacherClasses(code) {
+function teacherClasses(code) { return memo_(function () { return teacherClassesRun_(code); }); }   // #60 one read per tab per call
+function teacherClassesRun_(code) {
   requireTeacher_(code);
   var names = studentNames_(), all = classesAll_();
   var sess = classSessions_([].concat.apply([], all.map(function (c) { return c.codes; })));
@@ -267,7 +268,8 @@ function requireClass_(classId) {
   if (!c) throw new Error('SESSION: Class not found.');
   return c;
 }
-function teacherClassView(code, classId, opts) {
+function teacherClassView(code, classId, opts) { return memo_(function () { return teacherClassViewRun_(code, classId, opts); }); }   // #60 one read per tab per call
+function teacherClassViewRun_(code, classId, opts) {
   requireTeacher_(code);
   var d = classData_(requireClass_(classId), opts);
   d.ok = true;
@@ -275,7 +277,8 @@ function teacherClassView(code, classId, opts) {
 }
 
 /** The class screen → one question: the questions of the form part as in the test (no key) + each member's answer. */
-function teacherClassReview(code, classId, opts) {
+function teacherClassReview(code, classId, opts) { return memo_(function () { return teacherClassReviewRun_(code, classId, opts); }); }   // #60 one read per tab per call
+function teacherClassReviewRun_(code, classId, opts) {
   requireTeacher_(code);
   var d = classData_(requireClass_(classId), opts);
   if (!d.form_id) throw new Error('SESSION: No attempt in this class yet.');
@@ -300,7 +303,8 @@ function teacherClassReview(code, classId, opts) {
 }
 
 /** "Show answer" on the class screen (no attempt needed): the key of one question of a form. */
-function teacherFormAnswer(code, formId, qid) {
+function teacherFormAnswer(code, formId, qid) { return memo_(function () { return teacherFormAnswerRun_(code, formId, qid); }); }   // #60 one read per tab per call
+function teacherFormAnswerRun_(code, formId, qid) {
   requireTeacher_(code);
   var fd = formData_(String(formId));
   var q = fd && fd.questions.filter(function (x) { return x.qid === String(qid); })[0];

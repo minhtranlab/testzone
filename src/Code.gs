@@ -12,7 +12,7 @@
 
 var SHEET_ID = '1J4hiHL4qq-lcSlMZtzAwssIYpX36Wgff5NGhAYUZekY';           // "Test Zone – Data" (minhtranipad@gmail.com)
 var FORM_FILES_FOLDER_ID = '1Nd3X_obFvl8Tkw_zweZA4sNp0-ITtLAo';      // Drive: Test Zone › Test Zone - Form Files (private)
-var APP_VERSION = 'v1.19 (2026-12-02, new pen bar, blank paper + fold bar, iPad Home Screen, student profile)';
+var APP_VERSION = 'v1.19.1 (2026-12-03, faster saves + never lose a save, A−/A+ zoom on the go-over, tap-to-zoom figures)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -51,12 +51,56 @@ function sheet_(name) {
   return sh;
 }
 
+/* ---------- #60 (v1.19.1, MSB #77): Google's passing errors retried; one read per tab per call; flush before the lock goes ----------
+   withRetry_: a Sheet read / write / flush that fails with one of Google's passing errors ("DEADLINE_EXCEEDED", "storage",
+   "Service error", "timed out" …) is tried again after 0.4 s, 1.2 s, 2.5 s. The app's own messages are never retried.
+   A retried write is the same range with the same values (appends compute their row first), so a write that did land and
+   still threw is simply written again in place — never twice. */
+var RETRY_WAITS_ = [400, 1200, 2500];
+function transient_(e) {
+  var m = String((e && e.message) || e || '');
+  if (/^(Exception:\s*)?(LOGIN|SESSION|FORM):/.test(m)) return false;
+  return /DEADLINE_EXCEEDED|storage|Service error|Service Spreadsheets|timed out|time-?out|Internal error|try again later|temporarily unavailable|backend error|rate limit/i.test(m);
+}
+function withRetry_(fn, label) {
+  for (var i = 0; ; i++) {
+    try { return fn(); }
+    catch (e) {
+      if (i >= RETRY_WAITS_.length || !transient_(e)) throw e;
+      console.warn('RETRY ' + (label || '') + ' #' + (i + 1) + ' after: ' + e);
+      Utilities.sleep(RETRY_WAITS_[i]);
+    }
+  }
+}
+/** The lock goes only after the writes are flushed (the next call under the lock reads what this one wrote). */
+function releaseLock_(lock) {
+  try { withRetry_(function () { SpreadsheetApp.flush(); }, 'flush'); }
+  finally { lock.releaseLock(); }
+}
+/* One read per tab per server call: inside memo_() a tab read once is kept for the rest of the call; any write to that
+   tab through appendObjects_ / updateRow_ / rewriteTable_ drops it (read again from the Sheet). Outside memo_ nothing is
+   kept. Each call of the web app is a new run, so nothing is carried from one call to the next. */
+var _memo = null;
+var MEMO_TABS_ = { Settings: 1, Forms: 1, Questions: 1, Students: 1, Classes: 1, Assignments: 1, Sessions: 1, Responses: 1, Score_Scale: 1, Time_Norms: 1 };
+function memo_(fn) {
+  if (_memo) return fn();
+  _memo = {};
+  try { return fn(); } finally { _memo = null; }
+}
+function memoDrop_(name) { if (_memo) delete _memo[name]; }
+
 /** Read a whole tab → {sh, headers, idx (name→0-based col), rows: [{_row, col: value…}]} */
 function readTable_(name) {
-  var sh = sheet_(name);
-  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
-  if (lastCol < 1) return { sh: sh, headers: [], idx: {}, rows: [] };
-  var values = sh.getRange(1, 1, Math.max(lastRow, 1), lastCol).getValues();
+  var sh = sheet_(name), values;
+  if (_memo && _memo[name]) values = _memo[name];
+  else {
+    values = withRetry_(function () {
+      var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+      return lastCol < 1 ? [] : sh.getRange(1, 1, Math.max(lastRow, 1), lastCol).getValues();
+    }, 'read ' + name);
+    if (_memo && MEMO_TABS_[name]) _memo[name] = values;
+  }
+  if (!values.length) return { sh: sh, headers: [], idx: {}, rows: [] };
   var headers = values[0].map(function (h) { return String(h).trim(); });
   var idx = {};
   headers.forEach(function (h, i) { if (h && !(h in idx)) idx[h] = i; });
@@ -76,9 +120,12 @@ function readTable_(name) {
 /** Header list of a tab (row 1). */
 function headers_(name) {
   var sh = sheet_(name);
-  var lastCol = sh.getLastColumn();
-  if (lastCol < 1) return [];
-  return sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  if (_memo && _memo[name]) return (_memo[name][0] || []).map(function (h) { return String(h).trim(); });
+  return withRetry_(function () {
+    var lastCol = sh.getLastColumn();
+    if (lastCol < 1) return [];
+    return sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  }, 'headers ' + name);
 }
 
 /** Make sure the tab's grid has at least lastRowNeeded rows / lastColNeeded columns (the Sheet grid does not grow by itself). */
@@ -103,10 +150,11 @@ function appendObjects_(name, objs) {
   var sh = sheet_(name);
   var headers = headers_(name);
   var data = rowsFor_(headers, objs);
-  var start = sh.getLastRow() + 1;
+  memoDrop_(name);
+  var start = withRetry_(function () { return sh.getLastRow() + 1; }, 'lastRow ' + name);
   try {
-    ensureGrid_(sh, start + data.length - 1, headers.length);
-    sh.getRange(start, 1, data.length, headers.length).setValues(data);
+    withRetry_(function () { ensureGrid_(sh, start + data.length - 1, headers.length); }, 'grid ' + name);
+    withRetry_(function () { sh.getRange(start, 1, data.length, headers.length).setValues(data); }, 'append ' + name);
   } catch (e) {
     console.error('WRITE FAILED appendObjects_(' + name + ', ' + data.length + ' rows at row ' + start + '): ' + e);
     throw e;
@@ -117,14 +165,15 @@ function appendObjects_(name, objs) {
 function updateRow_(name, rowNum, fields) {
   var sh = sheet_(name);
   var headers = headers_(name);
-  var cur = sh.getRange(rowNum, 1, 1, headers.length).getValues()[0];
+  memoDrop_(name);
+  var cur = withRetry_(function () { return sh.getRange(rowNum, 1, 1, headers.length).getValues()[0]; }, 'row ' + name);
   var changed = false;
   cur = cur.map(keepCell_); // cells not in `fields` are written back as they were (text stays text, #16 M1)
   headers.forEach(function (h, i) {
     if (h in fields && fields[h] !== undefined) { cur[i] = fields[h] === null ? '' : fields[h]; changed = true; }
   });
   try {
-    if (changed) sh.getRange(rowNum, 1, 1, headers.length).setValues([cur]);
+    if (changed) withRetry_(function () { sh.getRange(rowNum, 1, 1, headers.length).setValues([cur]); }, 'update ' + name);
   } catch (e) {
     console.error('WRITE FAILED updateRow_(' + name + ', row ' + rowNum + '): ' + e);
     throw e;
@@ -146,14 +195,15 @@ function rewriteTable_(name, keep, newObjs) {
   });
   var all = kept.concat(rowsFor_(headers, newObjs));
   var sh = t.sh;
-  var oldLast = sh.getLastRow();
+  memoDrop_(name);
+  var oldLast = withRetry_(function () { return sh.getLastRow(); }, 'lastRow ' + name);
   try {
     if (all.length) {
-      ensureGrid_(sh, 1 + all.length, headers.length);
-      sh.getRange(2, 1, all.length, headers.length).setValues(all);
+      withRetry_(function () { ensureGrid_(sh, 1 + all.length, headers.length); }, 'grid ' + name);
+      withRetry_(function () { sh.getRange(2, 1, all.length, headers.length).setValues(all); }, 'rewrite ' + name);
     }
     var newLast = 1 + all.length;
-    if (oldLast > newLast) sh.getRange(newLast + 1, 1, oldLast - newLast, headers.length).clearContent();
+    if (oldLast > newLast) withRetry_(function () { sh.getRange(newLast + 1, 1, oldLast - newLast, headers.length).clearContent(); }, 'clear ' + name);
   } catch (e) {
     console.error('WRITE FAILED rewriteTable_(' + name + ', ' + all.length + ' rows): ' + e);
     throw e;
@@ -252,24 +302,27 @@ function driveFormIndex_() {
   return (_driveIdx = idx);
 }
 
-/** Parsed form JSON from Drive. The text is cached in chunks (CacheService values are ≤ 100 KB), keyed by file id +
- *  last-updated time, so a replaced file is picked up within 10 minutes. */
+/** Parsed form JSON from Drive. The text is cached in chunks (CacheService values are ≤ 100 KB).
+ *  #60 (MSB #77): FIXED keys per form (tz_fc_<form>_n, tz_fc_<form>_<i>); the file's version (file id + last-updated time)
+ *  is written at the start of every chunk and checked on read, so a replaced file (picked up within 10 minutes) overwrites
+ *  the same keys — old versions never pile up in the script cache and push other entries out. */
+function formCacheKey_(formId) { return 'tz_fc_' + String(formId).replace(/[^A-Za-z0-9]/g, '_'); }
 function driveFormData_(formId) {
   var ref = driveFormIndex_()[formId];
   if (!ref) return null;
-  var cache = CacheService.getScriptCache(), base = 'tz_form_' + ref.replace(/[^A-Za-z0-9]/g, '_'), CH = 90000;
-  var text = null, n = Number(cache.get(base + '_n'));
+  var cache = CacheService.getScriptCache(), base = formCacheKey_(formId), CH = 90000, tag = ref + '|';
+  var text = null, head = cache.get(base + '_n') || '', n = head.indexOf(tag) === 0 ? Number(head.slice(tag.length)) : 0;
   if (n > 0) {
     var keys = []; for (var i = 0; i < n; i++) keys.push(base + '_' + i);
     var got = cache.getAll(keys), parts = [];
-    for (var j = 0; j < n; j++) { if (got[keys[j]] == null) { parts = null; break; } parts.push(got[keys[j]]); }
+    for (var j = 0; j < n; j++) { var c = got[keys[j]]; if (c == null || c.indexOf(tag) !== 0) { parts = null; break; } parts.push(c.slice(tag.length)); }
     if (parts) text = parts.join('');
   }
   if (text === null) {
     text = DriveApp.getFileById(ref.split(':')[0]).getBlob().getDataAsString('UTF-8');
     var put = {}, k = 0;
-    for (var p = 0; p < text.length; p += CH) put[base + '_' + (k++)] = text.slice(p, p + CH);
-    put[base + '_n'] = String(k);
+    for (var p = 0; p < text.length; p += CH) put[base + '_' + (k++)] = tag + text.slice(p, p + CH);
+    put[base + '_n'] = tag + k;
     try { cache.putAll(put, 21600); } catch (err) { console.warn('form cache put failed: ' + err); }
   }
   var data = JSON.parse(text);
@@ -473,7 +526,8 @@ function login(code, deviceId) {
 
 /* ============================== My Tests ============================== */
 
-function listForms(code) {
+function listForms(code) { return memo_(function () { return listFormsRun_(code); }); }   // #60 one read per tab per call
+function listFormsRun_(code) {
   var st = requireStudent_(code);
   var codeN = normCode_(st.student_code);
   var forms = {};
@@ -612,7 +666,8 @@ function clientQuestion_(q) {
  *       { fresh: true }       → abandon any in-progress attempt of this form and start a new one
  *       {}                    → resume the in-progress attempt if there is one, else new
  */
-function getTest(code, formId, opts) {
+function getTest(code, formId, opts) { return memo_(function () { return getTestRun_(code, formId, opts); }); }   // #60 one read per tab per call
+function getTestRun_(code, formId, opts) {
   opts = opts || {};
   var st = requireStudent_(code);
   var codeN = normCode_(st.student_code);
@@ -663,7 +718,7 @@ function getTest(code, formId, opts) {
       };
       appendObjects_('Sessions', [session]);
     }
-  } finally { lock.releaseLock(); }
+  } finally { releaseLock_(lock); }
   if (resumed) questions = sessionQs_(fd, session).filter(function (q) { return inScope[q.part]; }); // #57 its own items
 
   var s = getSettings_();
@@ -732,7 +787,7 @@ function mergeState_(serverState, clientState, sessionStartMs, nowMs, limits, de
   SERVER_KEYS_.forEach(function (k) { if (serverState && serverState[k] !== undefined) st[k] = serverState[k]; else delete st[k]; });
   return st;
 }
-var SERVER_KEYS_ = ['sit', 'part_sit', 'part_end_at', 'logged', 'pause_explicit'];
+var SERVER_KEYS_ = ['sit', 'part_sit', 'part_end_at', 'logged', 'pause_explicit', 'save_seq']; // save_seq: #60
 
 /* ---------------- sittings: pause between parts, finish another day ---------------- */
 var PART_LOG_TAB = 'Part_Log';
@@ -958,7 +1013,8 @@ function compactState_(state) {
  * Autosave (≤ every autosave_sec, plus on part start / part end).
  * payload: { state, events: [delta], ev_from, route_part? }
  */
-function autosave(code, sessionId, payload) {
+function autosave(code, sessionId, payload) { return memo_(function () { return autosaveRun_(code, sessionId, payload); }); }   // #60 one read per tab per call
+function autosaveRun_(code, sessionId, payload) {
   payload = payload || {};
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -968,11 +1024,16 @@ function autosave(code, sessionId, payload) {
       return { ok: false, closed: true, status: String(session.status), server_now: Date.now() };
     }
     if (staleCopy_(session, payload)) return otherCopy_(); // N1: nothing from an older window is taken (no answers, part start, time-up, pause)
+    var serverState = parseState_(session);
+    // #60 numbered saves: a save this window already made (a resent call) or an older one arriving after a newer one
+    // writes nothing and gets the saved result back — an older save never overwrites a newer one.
+    var seq = Number(payload.seq) || 0, last = (serverState && serverState.save_seq) || null, mine = String(payload.copy || '');
+    if (seq && last && String(last.c) === mine && seq <= Number(last.n)) return savedReply_(session, serverState, payload, seq < Number(last.n));
     cleanEvents_(String(session.form_id), payload.events);
     var nowMs = Date.now();
-    var serverState = parseState_(session);
     var limits = limitsFor_(String(session.form_id));
     var state = mergeState_(serverState, payload.state, sessionStartMs_(session), nowMs, limits, payload.events);
+    if (seq) state.save_seq = { c: mine, n: seq };
     cleanAnswers_(String(session.form_id), state);
     var logRows = trackSittings_(session, serverState, state, payload.events, nowMs, limits, !!payload.pause);
     var evSaved = storeEvents_(session, payload);
@@ -995,7 +1056,14 @@ function autosave(code, sessionId, payload) {
     });
     appendPartLog_(logRows);
     return { ok: true, server_now: nowMs, events_saved: evSaved, part_starts: state.part_starts, ended: state.ended, route: route, status: status };
-  } finally { lock.releaseLock(); }
+  } finally { releaseLock_(lock); }
+}
+
+/** #60 the reply to a save already made (resent) or older than the last one: what is saved now, nothing written. */
+function savedReply_(session, st, payload, older) {
+  st = st || {}; var rt = payload.route_part && st.route ? st.route[payload.route_part] || null : null;
+  return { ok: true, dup: true, older: !!older, server_now: Date.now(), events_saved: Number(session.events_saved) || 0,
+           part_starts: st.part_starts || {}, ended: st.ended || {}, route: rt, status: String(session.status) };
 }
 
 /** Sessions.progress (#32): "M1 · 14/22 answered · Q15 · 12:30 left", "Break before Math · 7:30 left", "Paused before Math",
@@ -1360,7 +1428,8 @@ function lastChangeT_(aev) {
  * Submit (end of the last part). Idempotent: a second submit of the same session returns the stored result.
  * payload: { state, events: [delta], ev_from, device }
  */
-function submit(code, sessionId, payload) {
+function submit(code, sessionId, payload) { return memo_(function () { return submitRun_(code, sessionId, payload); }); }   // #60 one read per tab per call
+function submitRun_(code, sessionId, payload) {
   payload = payload || {};
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -1375,6 +1444,7 @@ function submit(code, sessionId, payload) {
     var prevState = parseState_(session);
     var limits = limitsFor_(String(session.form_id));
     var state = mergeState_(prevState, payload.state, sessionStartMs_(session), nowMs, limits, payload.events);
+    if (Number(payload.seq)) state.save_seq = { c: String(payload.copy || ''), n: Number(payload.seq), submit: true };
     cleanAnswers_(String(session.form_id), state);
     var all = fullEvents_(session, payload);
     var logRows = trackSittings_(session, prevState, state, all, nowMs, limits, false);
@@ -1416,7 +1486,7 @@ function submit(code, sessionId, payload) {
     Object.keys(fields).forEach(function (k) { done[k] = fields[k]; });
     try { return resultView_(done, cleanResp, false); }
     catch (e) { console.error('RESULT VIEW FAILED: ' + (e && e.stack || e)); return { ok: true, show: 'none', session_id: String(session.session_id), attempt: Number(session.attempt_no) }; }
-  } finally { lock.releaseLock(); }
+  } finally { releaseLock_(lock); }
 }
 
 /* ============================== result page · review · teacher mode ============================== */
@@ -1474,7 +1544,8 @@ function reviewData_(session, rows) {
 }
 
 /** My Tests → "View result" of a past attempt. */
-function getResult(code, sessionId) {
+function getResult(code, sessionId) { return memo_(function () { return getResultRun_(code, sessionId); }); }   // #60 one read per tab per call
+function getResultRun_(code, sessionId) {
   var s = requireSession_(code, sessionId);
   if (!isFinished_(s)) return { ok: false, msg: 'This attempt has not been submitted yet.' };
   return resultView_(s, responsesOf_(sessionId), false);
@@ -1499,7 +1570,8 @@ function requireTeacher_(code) {
 }
 
 /** Students → their finished attempts (newest first). */
-function teacherOverview(code) {
+function teacherOverview(code) { return memo_(function () { return teacherOverviewRun_(code); }); }   // #60 one read per tab per call
+function teacherOverviewRun_(code) {
   requireTeacher_(code);
   var students = readTable_('Students').rows;
   var sessions = readTable_('Sessions').rows.filter(function (s) { return isFinished_(s) && !isHidden_(s); }); // hidden (#32): not listed
@@ -1526,11 +1598,13 @@ function teacherSession_(code, sessionId) {
   if (!s || !isFinished_(s)) throw new Error('SESSION: This attempt was not found.');
   return s;
 }
-function teacherResult(code, sessionId) {
+function teacherResult(code, sessionId) { return memo_(function () { return teacherResultRun_(code, sessionId); }); }   // #60 one read per tab per call
+function teacherResultRun_(code, sessionId) {
   var s = teacherSession_(code, sessionId);
   return resultView_(s, responsesOf_(sessionId), true);
 }
-function teacherReview(code, sessionId) {
+function teacherReview(code, sessionId) { return memo_(function () { return teacherReviewRun_(code, sessionId); }); }   // #60 one read per tab per call
+function teacherReviewRun_(code, sessionId) {
   var s = teacherSession_(code, sessionId);
   var rows = responsesOf_(sessionId), r = reviewData_(s, rows), ta = {};
   rows.forEach(function (x) { var t = taOf_(x); if (t !== null) ta[String(x.qid)] = Math.round(t); });
@@ -1560,7 +1634,8 @@ function addSkills_(formId, questions) {
   });
 }
 /** The key of ONE question of this attempt — only when the teacher presses "Show answer". */
-function teacherAnswer(code, sessionId, qid) {
+function teacherAnswer(code, sessionId, qid) { return memo_(function () { return teacherAnswerRun_(code, sessionId, qid); }); }   // #60 one read per tab per call
+function teacherAnswerRun_(code, sessionId, qid) {
   var s = teacherSession_(code, sessionId);
   var fd = formData_(String(s.form_id));
   var q = fd && fd.questions.filter(function (x) { return x.qid === String(qid); })[0];

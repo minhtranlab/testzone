@@ -41,6 +41,9 @@ run node pen59_test.js                          # #59 v1.19 part 1: pen bar icon
 run node paper59_test.js                        # #59 v1.19 part 2: blank paper under each go-over question (both panes, the pen covers it), fold the top bar (kept)
 run node site59_test.js                         # #59 v1.19 part 3: Pages wrapper manifest (standalone, white, Brand icons), apple tags, safe-area frame
 run node profile59_test.js                      # #59 v1.19 part 4: student profile (history + chart, skills + trend, mistake types, attempts, edit name/classes, change code everywhere)
+run node save60_test.js                         # #60 v1.19.1: fixed form-cache keys (no pile-up), Google's passing errors retried, numbered saves (resent = once, older never over newer), submit once, one read per tab per call
+run node save60e2e_test.js                      # #60 the page: one save at a time, quiet retries ("Saving… (slow connection)"), lost replies (save + submit), submitted once
+run node zoom60_test.js                         # #60 A− / A+ on the go-over (ink follows, remembered), tap-to-zoom figures (go-over + review, never in a live test)
 run node guard_test.js
 run node grid_proof.js
 run node report_sheet_test.js

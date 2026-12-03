@@ -63,7 +63,9 @@ const MOCK_RUN = `<script>
 </script>`;
 
 function start(port) {
-  const st = { gas: createGas(APP, DATA, initialTabs()), offline: false, rpcLog: [], latency: 0 };
+  // #60: fail = {fn: n} next n calls of fn answer 503 without running; lose = {fn: n} run, then the reply is lost (503);
+  //      fnLatency = {fn: ms} extra wait before the reply; inflight / maxInflight = calls of a fn on their way at once
+  const st = { gas: createGas(APP, DATA, initialTabs()), offline: false, rpcLog: [], latency: 0, fail: {}, lose: {}, fnLatency: {}, inflight: {}, maxInflight: {} };
   st.reset = () => { st.gas = createGas(APP, DATA, initialTabs()); st.rpcLog = []; };
   const server = http.createServer((req, res) => {
     if (req.url === '/' || req.url.startsWith('/?')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(page()); return; }
@@ -73,11 +75,15 @@ function start(port) {
       req.on('end', () => {
         if (st.offline) { res.writeHead(503); res.end('offline'); return; }
         const { fn, args } = JSON.parse(body);
+        st.inflight[fn] = (st.inflight[fn] || 0) + 1; st.maxInflight[fn] = Math.max(st.maxInflight[fn] || 0, st.inflight[fn]);
+        const done = () => { st.inflight[fn]--; };
+        if (st.fail[fn] > 0) { st.fail[fn]--; st.rpcLog.push({ fn, req: body.length, res: '', failed: true }); setTimeout(() => { done(); res.writeHead(503); res.end('fail'); }, st.latency); return; }
         let out;
         try { out = { result: st.gas.call(fn, args) }; } catch (e) { out = { error: e.message }; if (!/^(LOGIN|SESSION|FORM)/.test(e.message)) console.error('RPC error', fn, e.stack); }
         const txt = JSON.stringify(out);
-        st.rpcLog.push({ fn, req: body.length, res: txt });
-        setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(txt); }, st.latency);
+        const lost = st.lose[fn] > 0; if (lost) st.lose[fn]--;
+        st.rpcLog.push({ fn, req: body.length, res: txt, lost, body });
+        setTimeout(() => { done(); if (lost) { res.writeHead(503); res.end('lost'); return; } res.writeHead(200, { 'content-type': 'application/json' }); res.end(txt); }, st.latency + (st.fnLatency[fn] || 0));
       });
       return;
     }

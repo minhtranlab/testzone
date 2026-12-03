@@ -53,6 +53,7 @@
     calc: null, calcSci: null, desmosLoading: null, annotMode: false, lastSel: null, hlActive: null
   };
   window.TZ = A; // for the test harness / debugging
+  A.saveNow = function () { return autosave(); };                         // #60 the harness asks for a save
 
   function serverNow() { return Date.now() + A.offset; }
   function lsKey() { return 'tz_s_' + A.test.session.session_id; }
@@ -497,19 +498,33 @@
     if (A.evBase === 0) return { state: A.st, events: A.events.slice(from), ev_from: from, copy: A.copy };
     return { state: A.st, events: A.events.slice(from - A.evBase), ev_from: from, copy: A.copy };
   }
+  /* #60 (MSB #77) never lose a save: every save has a number (A.saveSeq, per window); one save at a time — a save asked for
+     while one is on its way goes right after it (never two crossing, so an older one never lands after a newer one; the server
+     also refuses an older number and answers a resent one without writing). A failed save is tried again quietly after
+     1.5 / 4 / 8 / 15 / 30 s with a newer copy ("Saving …", then "Saving … (slow connection)"); the answers stay on this device. */
+  var SAVE_WAITS = [1500, 4000, 8000, 15000, 30000];
+  function saveAgainSoon() {
+    clearTimeout(A.saveRetryT);
+    var w = SAVE_WAITS[Math.min(SAVE_WAITS.length - 1, Math.max(0, (A.saveFails || 1) - 1))];
+    A.saveRetryT = setTimeout(function () { if (A.st && !A.ending && !A.dead && !A.view && A.saveFails) autosave(); }, w);
+  }
   function autosave(extra) {
-    if (!A.st || A.saving || A.dead || A.view) return Promise.resolve(null);
-    A.saving = true;
+    if (!A.st || A.dead || A.view) return Promise.resolve(null);
+    if (A.saving && !(extra && extra.route_part)) { A.saveAgain = true; return Promise.resolve(null); }   // goes right after the one on its way
+    A.saving = true; clearTimeout(A.saveRetryT);
     if (!extra || !extra.route_part) log('autosave', null, null);
     persist();
     var pl = payload();
     if (extra) Object.keys(extra).forEach(function (k) { pl[k] = extra[k]; });
-    var t0 = Date.now();
+    A.saveSeq = (A.saveSeq || 0) + 1; pl.seq = A.saveSeq;
+    setSaveDot(A.saveFails ? 'Saving… (slow connection)' : 'Saving…');
+    var t0 = Date.now(), next = function () { if (A.saveAgain && !A.saving) { A.saveAgain = false; autosave(); } };
     return call('autosave', A.code, A.st.session_id, pl).then(function (r) {
       A.saving = false;
       if (r && r.other_copy) { onOtherCopy(); return r; }
-      if (r && r.closed) { onClosed(r); return r; }
+      if (r && r.closed) { if (!A.ending) onClosed(r); return r; }   // a save still on its way after Submit: nothing to say
       if (r && r.ok) {
+        A.saveFails = 0;
         A.offset = r.server_now + (Date.now() - t0) / 2 - Date.now();
         A.acked = Math.max(A.acked, r.events_saved);
         Object.keys(r.part_starts || {}).forEach(function (p) {
@@ -519,8 +534,15 @@
         persist();
         setSaveDot('Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
       }
+      next();
       return r;
-    }).catch(function () { A.saving = false; setSaveDot('Offline — answers kept on this device'); return null; });
+    }).catch(function () {
+      A.saving = false; A.saveFails = (A.saveFails || 0) + 1;
+      setSaveDot(A.saveFails > SAVE_WAITS.length ? 'Offline — answers kept on this device' : 'Saving… (slow connection)');
+      if (!(extra && extra.route_part)) saveAgainSoon();                   // the route save has its own retry
+      next();
+      return null;
+    });
   }
   /** N1: another window opened this attempt later — this one stops for good (timer frozen, no auto-start, no submit)
    *  and leaves the saved copy on this device alone (the other window may be in this same browser). */
@@ -1022,8 +1044,10 @@
     show('scr-test'); view('v-wait');
     $('#tb-title').textContent = 'Submitting';
     $('#v-wait').innerHTML = '<div class="page center"><div class="spinner"></div><h1 style="font-size:24px">Submitting your answers…</h1><p class="lead" id="sub-msg">Please keep this page open.</p><div id="sub-retry"></div></div>';
+    clearTimeout(A.saveRetryT); A.saveAgain = false;
+    var subSeq = (A.saveSeq = (A.saveSeq || 0) + 1);                     // #60 one number for every try of this submit
     var attempt = function () {
-      var pl = payload(); pl.device = deviceStr();
+      var pl = payload(); pl.device = deviceStr(); pl.seq = subSeq;
       call('submit', A.code, A.st.session_id, pl).then(function (res) {
         if (res && res.other_copy) { onOtherCopy(); return; }
         LS.del(lsKey()); LS.del('tz_active');
@@ -1422,7 +1446,7 @@
     var q0 = d.questions.filter(function (q) { return q.qid === qid; })[0] || d.questions[0];
     var seq = prof.parts.map(function (p) { return p.part; });
     A.st = { session_id: 'view:' + sid, form_id: d.form_id || '', seq_parts: seq, part_idx: seq.indexOf(q0.part), current_part: q0.part, phase: 'test',
-             part_starts: {}, ended: {}, route: {}, warned: {}, parts: parts, timer_hidden: true, zoom: (A.viewZoom || 1) };
+             part_starts: {}, ended: {}, route: {}, warned: {}, parts: parts, timer_hidden: true, zoom: go ? goZoomGet() : (A.viewZoom || 1) };   // #60 the go-over keeps its own zoom
     var scr = $('#scr-test');
     scr.classList.add('viewing'); scr.classList.toggle('ro', !teacher); scr.classList.toggle('serif', d.question_font === 'serif'); scr.classList.toggle('going', !!go);
     $('#tool-annot span').textContent = prof.annotate_label;
@@ -1481,7 +1505,7 @@
   function exitViewer() {
     try { hideCalc(true); } catch (e) {}
     $('#ref-panel').classList.remove('on'); closePops(); hideHlToolbar();
-    if (A.st) A.viewZoom = A.st.zoom;
+    if (A.st && !(VW && VW.go)) A.viewZoom = A.st.zoom;                 // #60 the go-over zoom stays with the go-over
     var tagged = !!(VW && VW.go && VW.go.tagged); if (VW && VW.go) { VW.go.tagged = false; VW.go.mkOpen = false; }
     goClose();                                                          // #47: pen off, notes saved + closed, drawer shut
     var scr = $('#scr-test'); scr.classList.remove('viewing', 'ro', 'going', 'pen-on');
@@ -1537,11 +1561,35 @@
     return goNum(s.ta) ? fmtTime(s.ta) + ' to answer' : '';
   }
   function goMark(st, k) { return !k ? '' : st === 'right' ? ' <span class="ok">✓</span>' : st === 'wrong' ? ' <span class="no">✗</span>' : ''; }
+  /* #60 (SML #126) A− / A+ on the go-over bar: the whole question area (passage, question, choices, figures, maths) 80–200 %,
+     remembered on this device (teacher go-over only; students keep Bluebook's More → Zoom). The pen ink is kept relative to
+     the question, so it stays on what it was drawn on at any zoom. */
+  var GZ_KEY = 'tz_go_zoom';
+  function goingNow() { return !!(VW && VW.go && $('#scr-test').classList.contains('going')); }
+  function goZoomGet() { try { var z = Number(localStorage.getItem(GZ_KEY)); return z >= 0.8 && z <= 2 ? z : 1; } catch (e) { return 1; } }
+  function goZoom(z) {
+    if (!A.st) return;
+    A.st.zoom = Math.round(Math.max(0.8, Math.min(2, z)) * 10) / 10; applyZoom();
+    try { localStorage.setItem(GZ_KEY, String(A.st.zoom)); } catch (e) {}
+    goZoomBind();
+  }
+  function goZoomHtml() {
+    return '<span class="go-zoom" role="group" aria-label="Zoom"><button type="button" class="gz-b" id="gz-out" title="Smaller (A−)" aria-label="Smaller">A−</button>' +
+      '<button type="button" class="gz-v" id="gz-reset" title="Back to 100%" aria-label="Zoom 100%">100%</button>' +
+      '<button type="button" class="gz-b" id="gz-in" title="Bigger (A+)" aria-label="Bigger">A+</button></span>';
+  }
+  function goZoomBind() {
+    var z = (A.st && A.st.zoom) || 1, a = $('#gz-out'), b = $('#gz-in'), r = $('#gz-reset');
+    if (a) { a.disabled = z <= 0.8; a.onclick = function () { goZoom(((A.st && A.st.zoom) || 1) - 0.1); }; }
+    if (b) { b.disabled = z >= 2; b.onclick = function () { goZoom(((A.st && A.st.zoom) || 1) + 0.1); }; }
+    if (r) { r.textContent = Math.round(z * 100) + '%'; r.classList.toggle('on', Math.abs(z - 1) > 0.01); r.onclick = function () { goZoom(1); }; }
+  }
   function goBar(q) {
     var G = VW.go; if (PEN.qid !== q.qid) { penNewQuestion(q.qid); G.mkOpen = false; G.mtUndo = null; }   // a drawing belongs to one question only
     var k = G.keys[q.qid], sh = !!G.shown[q.qid], box = qBox(q.qid);
     $('#view-bar').innerHTML = '<span class="go-id"><b>' + esc(q.code || '') + '</b>' + (q.skill ? ' · <span class="rv-skill">' + esc(q.skill) + '</span>' : '') + '</span>' +
       '<label class="go-wo' + (G.any ? '' : ' off') + '" title="' + (G.cls ? 'Questions wrong or blank for at least one student' : 'Wrong and blank questions') + '"><input type="checkbox" id="go-wrong"' + (G.wrong ? ' checked' : '') + (G.any ? '' : ' disabled') + '> Wrong only</label>' +
+      goZoomHtml() +                                                      // #60 A− / A+ (SML #126 Present zoom)
       '<span class="go-end">' + goMkHtml(G, q) +                         // #53 the mistake type, right before Details (kept together)
       '<button type="button" class="btn-outline go-det" id="go-det" aria-expanded="' + !!G.drawer + '">' + (G.drawer ? 'Hide details' : 'Details') + '</button></span>' +
       foldBtn();                                                         // #59 fold the bar (SML #114)
@@ -1572,6 +1620,7 @@
         if (k) sb.appendChild(el('div', { class: 'go-spr key' }, 'Correct: ' + esc(k.join(' or '))));
       }
     }
+    goZoomBind();
     var w = $('#go-wrong'); if (w) w.onchange = function () { G.wrong = w.checked; goShow(G, q.qid); };
     $('#go-det').onclick = function () { goDrawer(!G.drawer); };
     goMkBind(G, q);
@@ -1794,11 +1843,21 @@
     return ps.length - 1;
   }
   function penLocal(i, x, y) { var p = penPanes()[i], r = p.getBoundingClientRect(); return [x - r.left + p.scrollLeft, y - r.top + p.scrollTop]; }
+  /** #60 (SML #126) where the question content starts in a pane (pane coordinates): the single page = the question box (its
+   *  column is centred, so it moves sideways when the zoom changes); a split pane = its own content. Ink is kept relative to it. */
+  function penAnchor(i) {
+    var p = penPanes()[i]; if (!p) return { x: 0, y: 0 };
+    var q = curQ(), b = p.id === 'tmain' ? (q && qBox(q.qid)) : p.firstElementChild; if (!b) return { x: 0, y: 0 };
+    var pr = p.getBoundingClientRect(), br = b.getBoundingClientRect();
+    return { x: br.left - pr.left + p.scrollLeft, y: br.top - pr.top + p.scrollTop };
+  }
   /** stroke → screen points (null when its pane is gone) */
   function penScreen(s) {
     var p = penPanes()[s.pane]; if (!p) return null;
     var r = p.getBoundingClientRect(), k = penZ() / (s.z || 1);
-    return s.pts.map(function (q) { return [r.left + (q[0] * k) - p.scrollLeft, r.top + (q[1] * k) - p.scrollTop]; });
+    if (s.ax === undefined) return s.pts.map(function (q) { return [r.left + (q[0] * k) - p.scrollLeft, r.top + (q[1] * k) - p.scrollTop]; });
+    var a = penAnchor(s.pane);                                            // #60 scaled around the question: the ink follows a zoom
+    return s.pts.map(function (q) { return [r.left - p.scrollLeft + a.x + (q[0] - s.ax) * k, r.top - p.scrollTop + a.y + (q[1] - s.ay) * k]; });
   }
   function penRemove() {
     if (PEN.cv && PEN.cv.parentNode) PEN.cv.parentNode.removeChild(PEN.cv);
@@ -1901,7 +1960,8 @@
       }
       penSnap(); PEN.sel = [];
       var i = penPaneAt(x, y);
-      cur = { c: PEN.color, w: PEN.w, pane: i, z: penZ(), pts: [penLocal(i, x, y)] }; Object.defineProperty(cur, 'id', { value: e.pointerId, enumerable: false }); // id not kept in Undo copies
+      var an = penAnchor(i);
+      cur = { c: PEN.color, w: PEN.w, pane: i, z: penZ(), ax: an.x, ay: an.y, pts: [penLocal(i, x, y)] }; Object.defineProperty(cur, 'id', { value: e.pointerId, enumerable: false }); // id not kept in Undo copies
       PEN.strokes = PEN.strokes.concat([cur]); penDraw();
     });
     c.addEventListener('pointermove', function (e) {
@@ -1971,6 +2031,59 @@
     penUndoSync();
   }
   function penDelSel() { if (!PEN.sel.length) return; penSnap(); PEN.strokes = PEN.strokes.filter(function (s) { return PEN.sel.indexOf(s) < 0; }); PEN.sel = []; penDraw(); }
+  /* #60 (Math Gym #68) tap a figure / table picture → full screen: pinch / wheel / double-tap to zoom, drag to move; ✕, Esc or
+     a tap outside closes. Only on the review after the test and the teacher go-over (the test screen in "viewing"); never in a
+     live test (Bluebook has no such zoom); not while the pen is on (the drawing layer takes the taps). */
+  var FZ = { s: 1, x: 0, y: 0, pts: {}, d0: 0, s0: 1, last: 0 };
+  function figZoom(src, alt) {
+    var box = $('#figz');
+    if (!box) {
+      box = el('div', { id: 'figz', class: 'figz', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Figure' },
+        '<button type="button" class="figz-x" id="figz-x" aria-label="Close" title="Close">✕</button><div class="figz-st"><img id="figz-img" alt=""></div><p class="figz-tip">Pinch or double-tap to zoom · drag to move · tap outside to close</p>');
+      document.body.appendChild(box); figZoomBind(box);
+    }
+    var im = $('#figz-img'); im.src = src; im.alt = alt || 'Figure';
+    FZ.s = 1; FZ.x = 0; FZ.y = 0; FZ.pts = {}; figZoomApply(); box.classList.add('on'); document.body.classList.add('figz-open');
+  }
+  function figZoomApply() { var im = $('#figz-img'); if (im) im.style.transform = 'translate(' + FZ.x + 'px,' + FZ.y + 'px) scale(' + FZ.s + ')'; }
+  function figZoomClose() { var b = $('#figz'); if (b) b.classList.remove('on'); document.body.classList.remove('figz-open'); }
+  function figZoomOpen() { var b = $('#figz'); return !!(b && b.classList.contains('on')); }
+  function figZoomBind(box) {
+    var st = $('.figz-st', box), clamp = function (v) { return Math.max(1, Math.min(8, v)); }, moved = false;
+    box.addEventListener('click', function (e) {                         // ✕, or a tap outside the picture (not after a drag / double-tap)
+      if (e.target.id === 'figz-x') { figZoomClose(); return; }
+      var r = $('#figz-img').getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      if (out && !moved) figZoomClose();
+    });
+    st.addEventListener('pointerdown', function (e) {
+      try { st.setPointerCapture(e.pointerId); } catch (x) {}
+      FZ.pts[e.pointerId] = [e.clientX, e.clientY]; moved = false;
+      var ks = Object.keys(FZ.pts);
+      if (ks.length === 2) { var a = FZ.pts[ks[0]], b = FZ.pts[ks[1]]; FZ.d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); FZ.s0 = FZ.s; }
+      var now = Date.now(); if (ks.length === 1 && now - FZ.last < 300) { FZ.s = FZ.s > 1.2 ? 1 : 2.5; if (FZ.s === 1) { FZ.x = 0; FZ.y = 0; } figZoomApply(); moved = true; } FZ.last = now;
+    });
+    st.addEventListener('pointermove', function (e) {
+      var p = FZ.pts[e.pointerId]; if (!p) return;
+      var ks = Object.keys(FZ.pts);
+      if (Math.abs(e.clientX - p[0]) + Math.abs(e.clientY - p[1]) > 2) moved = true;
+      if (ks.length === 1 && FZ.s > 1) { FZ.x += e.clientX - p[0]; FZ.y += e.clientY - p[1]; }
+      FZ.pts[e.pointerId] = [e.clientX, e.clientY];
+      if (ks.length === 2) { var a = FZ.pts[ks[0]], b = FZ.pts[ks[1]], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (FZ.d0) FZ.s = clamp(FZ.s0 * d / FZ.d0); }
+      figZoomApply();
+    });
+    var up = function (e) { delete FZ.pts[e.pointerId]; if (FZ.s === 1) { FZ.x = 0; FZ.y = 0; figZoomApply(); } };
+    st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+    st.addEventListener('wheel', function (e) { e.preventDefault(); FZ.s = clamp(FZ.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); if (FZ.s === 1) { FZ.x = 0; FZ.y = 0; } figZoomApply(); }, { passive: false });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && figZoomOpen()) { e.stopPropagation(); figZoomClose(); } }, true);
+  }
+  function initFigZoom() {
+    document.addEventListener('click', function (e) {
+      var im = e.target.closest && e.target.closest('#qwrap img'); if (!im) return;
+      var scr = $('#scr-test');
+      if (!scr.classList.contains('viewing') || scr.classList.contains('pen-on') || A.ending) return;   // live test: never
+      figZoom(im.currentSrc || im.src, im.alt);
+    });
+  }
   function initPen() {
     $('#tool-pen').onclick = function () { penSet(!PEN.bar); };
     var onAuto = function () { if (!PEN.on) penOn(true); };              // a colour / width / Eraser / Select turns the pen on
@@ -2590,7 +2703,7 @@
       if (!e.target.closest('#nav-pop, #btn-nav, #dir-pop, #btn-dir, #more-menu, #tool-more')) closePops();
       if (!e.target.closest('#hl-toolbar, .hl, #tool-annot')) hideHlToolbar();
     });
-    initCalc(); initRef(); initAnnotate(); initReader(); initIntegrity(); initPen(); initNotes(); initNav();
+    initCalc(); initRef(); initAnnotate(); initReader(); initIntegrity(); initPen(); initFigZoom(); initNotes(); initNav();
     window.addEventListener('pagehide', function () {
       if (A.st && A.st.phase === 'test') { var q = curQ(); if (q) log('q_leave', q.qid, 'pagehide'); persist(); }
     });
@@ -2604,6 +2717,7 @@
     window.addEventListener('online', function () { if (A.st && (A.st.phase === 'test' || A.st.phase === 'review')) autosave(); });
   }
   function setZoom(z) {
+    if (goingNow()) { goZoom(z); return; }                               // #60 the go-over zoom (A− / A+ and More → Zoom are one)
     A.st.zoom = Math.round(Math.max(0.8, Math.min(1.8, z)) * 10) / 10; persist(); applyZoom();
   }
   function applyZoom() { var z = (A.st && A.st.zoom) || 1; document.documentElement.style.setProperty('--z', z); $('#zoom-val').textContent = Math.round(z * 100) + '%'; if (PEN.cv) setTimeout(penSize, 60); }

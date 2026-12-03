@@ -12,7 +12,8 @@
 
 var PROFILE_MIN_SKILL_ = 1;
 
-function teacherStudentProfile(code, studentCode) {
+function teacherStudentProfile(code, studentCode) { return memo_(function () { return teacherStudentProfileRun_(code, studentCode); }); }   // #60 one read per tab per call
+function teacherStudentProfileRun_(code, studentCode) {
   requireTeacher_(code);
   var c = normCode_(studentCode), st = findStudent_(c);
   if (!st) throw new Error('SESSION: Student not found.');
@@ -109,7 +110,7 @@ function teacherStudentEdit(code, studentCode, spec) {
       });
       if (changed) syncClassMirror_();
     }
-  } finally { lock.releaseLock(); }
+  } finally { releaseLock_(lock); }
   return teacherStudentProfile(code, studentCode);
 }
 
@@ -127,12 +128,13 @@ function teacherStudentRename(code, oldCode, newCode) {
     if (isTeacherCode_(b)) throw new Error('FORM: That code is the teacher code.');
     n = renameStudentCode_(a, b);
     try { syncClassMirror_(); } catch (e) {}
-  } finally { lock.releaseLock(); }
+  } finally { releaseLock_(lock); }
   var out = teacherStudentProfile(code, newCode); out.renamed = n; out.old_code = normCode_(oldCode);
   return out;
 }
 function renameStudentCode_(oldC, newC) {
   var out = {};
+  if (_memo) _memo = {};                                               // every tab is written directly here
   ss_().getSheets().forEach(function (sh) {
     var name = sh.getName(), lr = sh.getLastRow(), lc = sh.getLastColumn();
     if (lr < 2 || lc < 1) return;

@@ -126,7 +126,7 @@ function ensureAssignments_() {
   var ss = ss_(), sh = ss.getSheetByName(ASSIGN_TAB), made = false;
   if (!sh) {
     sh = ss.insertSheet(ASSIGN_TAB);
-    sh.getRange(1, 1, 1, ASSIGN_HEADERS.length).setValues([ASSIGN_HEADERS]);
+    memoDrop_(ASSIGN_TAB); sh.getRange(1, 1, 1, ASSIGN_HEADERS.length).setValues([ASSIGN_HEADERS]);
     var test = null;
     try { test = readTable_('Students').rows.filter(function (r) { return /\(test\)/i.test(String(r.name)); })[0]; } catch (e) {}
     var sat = formIds_().filter(function (f) { var pf = profileFor_(f, true); return pf && isSat_(pf); })[0] || '';
@@ -192,7 +192,8 @@ function assignChoices_(prof) {
   return out.filter(function (c) { return parseParts_(prof, c.v); });
 }
 /** Everything the Assign tab shows: forms + part choices, students, classes, the rows of the Assignments tab. */
-function teacherAssignData(code) {
+function teacherAssignData(code) { return memo_(function () { return teacherAssignDataRun_(code); }); }   // #60 one read per tab per call
+function teacherAssignDataRun_(code) {
   requireTeacher_(code);
   if (!ss_().getSheetByName(ASSIGN_TAB)) ensureAssignments_();
   var forms = formIds_().map(function (f) { var pf = profileFor_(f, true); return pf ? { form_id: f, title: String(pf.title || f), choices: assignChoices_(pf) } : null; }).filter(Boolean);

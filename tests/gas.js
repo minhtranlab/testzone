@@ -28,6 +28,9 @@ function convert(v) {
 const shown = v => (v && v.formula) ? v.formula : v;
 
 let CALLS = 0;
+// #60 Google's passing errors on demand: FAIL.n next Sheet reads / writes / flushes throw FAIL.msg (kind 'read' | 'write' | 'flush' | 'any')
+const FAIL = { n: 0, msg: '', kind: 'any', hits: 0 };
+function failHere(kind) { if (FAIL.n > 0 && (FAIL.kind === 'any' || FAIL.kind === kind)) { FAIL.n--; FAIL.hits++; throw new Error(FAIL.msg); } }
 function strict(obj, label) {
   return new Proxy(obj, { get(t, k) {
     if (k in t || typeof k === 'symbol' || k === 'then' || k === 'toJSON' || k === 'inspect') { if (typeof t[k] === 'function') CALLS++; return t[k]; }
@@ -40,6 +43,7 @@ class Range {
   cells(fn) { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) fn(this.r + i, this.c + j); return this; }
   getRow() { return this.r; } getColumn() { return this.c; } getNumRows() { return this.nr; } getNumColumns() { return this.nc; } getSheet() { return this.sh._proxy; }
   getValues() {
+    failHere('read');
     const out = [];
     for (let i = 0; i < this.nr; i++) {
       const row = this.sh.rows[this.r - 1 + i] || [];
@@ -51,6 +55,7 @@ class Range {
   }
   getValue() { return this.getValues()[0][0]; }
   setValues(vals) {
+    failHere('write');
     if (vals.length !== this.nr || vals.some(r => r.length !== this.nc)) throw new Error(`setValues dims ${vals.length}x${vals[0] && vals[0].length} vs ${this.nr}x${this.nc} on ${this.sh.name}`);
     for (let i = 0; i < this.nr; i++) {
       const ri = this.r - 1 + i;
@@ -160,7 +165,7 @@ function createGas(appDir, dataDir, tabs, opts = {}) {
   const ctx = {
     console, JSON, Math, Object, Array, String, Number, Boolean, RegExp, Error, isNaN, parseInt, parseFloat, Promise,
     Date: SDate,
-    SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss, newDataValidation: rule,
+    SpreadsheetApp: { openById: () => ss, getActiveSpreadsheet: () => ss, newDataValidation: rule, flush: () => { failHere('flush'); fstats.flushes++; },
       BorderStyle: { SOLID: 'SOLID' }, GroupControlTogglePosition: { BEFORE: 'BEFORE', AFTER: 'AFTER' },
       getUi: () => { throw new Error('no UI in this context'); } },
     Charts: { ChartHiddenDimensionStrategy: { SHOW_BOTH: 'SHOW_BOTH' } },
@@ -177,18 +182,18 @@ function createGas(appDir, dataDir, tabs, opts = {}) {
       getFileById(id) { if (driveState.denied) throw new Error('Exception: The script does not have permission to perform that action. Required permissions: (https://www.googleapis.com/auth/drive.readonly) not sufficient to call DriveApp.getFileById'); const n = fs.readdirSync(opts.driveDir || '.').find(f => 'DRV_' + f === id); if (!n) throw new Error('Drive: no file ' + id); return driveFile(n); }
     },
     ContentService: { MimeType: { TEXT: 'TEXT' }, createTextOutput: t => ({ setMimeType() { return this; }, getContent: () => t }) },
-    Utilities: { formatDate: fmtDate },
+    Utilities: { formatDate: fmtDate, sleep: ms => { fstats.slept.push(ms); } },
     Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh', getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'owner@x' }) },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
     HtmlService: { XFrameOptionsMode: { DEFAULT: 0, ALLOWALL: 1 } }
   };
   const driveState = { denied: false }; // true = DriveApp throws like in a simple trigger (no authorization)
-  const store = new Map(), cstats = { gets: 0, puts: 0 }, dstats = { reads: 0 };
+  const store = new Map(), cstats = { gets: 0, puts: 0 }, dstats = { reads: 0 }, fstats = { flushes: 0, slept: [] };
   const cache = {
     get(k) { cstats.gets++; return store.has(k) ? store.get(k) : null; },
     getAll(ks) { cstats.gets++; const o = {}; ks.forEach(k => { if (store.has(k)) o[k] = store.get(k); }); return o; },
     put(k, v) { if (String(v).length > 100000) throw new Error('Cache value too large'); cstats.puts++; store.set(k, String(v)); },
-    putAll(o) { Object.keys(o).forEach(k => cache.put(k, o[k])); },
+    putAll(o) { cstats.putAlls = (cstats.putAlls || 0) + 1; Object.keys(o).forEach(k => cache.put(k, o[k])); },
     remove(k) { store.delete(k); }
   };
   const driveFile = n => {
@@ -202,7 +207,8 @@ function createGas(appDir, dataDir, tabs, opts = {}) {
     .concat([opts.registry || path.join(dataDir, 'Forms_Registry.gs')]);
   files.forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   return {
-    ctx, sheets, order, cache: store, cstats, dstats, drive: driveState,
+    ctx, sheets, order, cache: store, cstats, dstats, fstats, drive: driveState,
+    failNext(n, msg, kind) { FAIL.n = n; FAIL.msg = msg || 'Exception: Service Spreadsheets failed while accessing document with id X.'; FAIL.kind = kind || 'any'; FAIL.hits = 0; }, failHits() { return FAIL.hits; },
     calls() { return CALLS; }, resetCalls() { CALLS = 0; },
     admin(fn) { return ctx[fn + '_'](); },
     call(fn, args) { if (typeof ctx[fn] !== 'function' || fn.endsWith('_')) throw new Error('No such server function: ' + fn); return ctx[fn](...args); },

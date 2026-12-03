@@ -782,4 +782,22 @@ path.sc-m { stroke: #ea580c; stroke-width: 2; } circle.sc-m { fill: #ea580c; }
 .sc-key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; margin: 4px 0 12px; }
 .sc-key span::before { content: ""; display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
 .sc-key .k-t::before { background: #1b2230; } .sc-key .k-rw::before { background: #324dc7; } .sc-key .k-m::before { background: #ea580c; } .sc-key .muted::before { display: none; }
+
+/* #60 (SML #126) A− / A+ on the go-over bar (teacher) */
+.go-zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: 12px; border: 1px solid #c9cedb; border-radius: 9px; padding: 2px; background: #fff; }
+.go-zoom button { min-width: 40px; height: 34px; border: 0; border-radius: 7px; background: none; font: 700 15px "Noto Sans", Arial, sans-serif; color: var(--blue); cursor: pointer; padding: 0 6px; }
+.go-zoom button:hover:not(:disabled) { background: #eef1fd; }
+.go-zoom button:disabled { color: #b6bccb; cursor: default; }
+.go-zoom .gz-v { min-width: 52px; font-weight: 500; font-size: 13.5px; color: #4b5563; }
+.go-zoom .gz-v.on { color: var(--blue); font-weight: 700; }
+@media (max-width: 700px) { .go-zoom { margin-left: 4px; } .go-zoom .gz-v { min-width: 44px; } }
+/* #60 (Math Gym #68) tap a figure → full screen (review after the test + teacher go-over; never during a live test) */
+#scr-test.viewing:not(.pen-on) #qwrap img { cursor: zoom-in; }
+.figz { position: fixed; inset: 0; z-index: 400; background: #fff; display: none; }
+.figz.on { display: block; }
+.figz-st { position: absolute; inset: 56px 0 30px; overflow: hidden; display: grid; place-items: center; touch-action: none; }
+.figz-st img { max-width: 96vw; max-height: calc(100vh - 100px); transform-origin: center center; will-change: transform; user-select: none; -webkit-user-drag: none; background: #fff; }
+.figz-x { position: absolute; top: 8px; right: 10px; width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid #cfd4df; background: #fff; font: 400 28px/1 "Noto Sans", Arial, sans-serif; color: #1b2230; cursor: pointer; z-index: 1; }
+.figz-tip { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; font: 13px "Noto Sans", Arial, sans-serif; color: #667085; }
+body.figz-open { overflow: hidden; }
 </style>

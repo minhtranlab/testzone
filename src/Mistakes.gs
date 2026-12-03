@@ -21,19 +21,21 @@ function mistakeOf_(r) {
   return { t: t, s: mistakeShort_(t), n: String(r.mistake_note || '').trim() };
 }
 
-function teacherTagMistake(code, sessionId, qid, type, note) {
+function teacherTagMistake(code, sessionId, qid, type, note) { return memo_(function () { return teacherTagMistakeRun_(code, sessionId, qid, type, note); }); }   // #60 one read per tab per call
+function teacherTagMistakeRun_(code, sessionId, qid, type, note) {
   requireTeacher_(code);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try { return tagMistakeOne_(sessionId, qid, type, note); } finally { lock.releaseLock(); }
+  try { return tagMistakeOne_(sessionId, qid, type, note); } finally { releaseLock_(lock); }
 }
 /** "Set all to …" on a class go-over: one call, one lock. list = [{session_id, qid}] */
-function teacherTagMistakes(code, list, type) {
+function teacherTagMistakes(code, list, type) { return memo_(function () { return teacherTagMistakesRun_(code, list, type); }); }   // #60 one read per tab per call
+function teacherTagMistakesRun_(code, list, type) {
   requireTeacher_(code);
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var rows = readTable_('Responses').rows;
     return { ok: true, items: (list || []).slice(0, 60).map(function (x) { return tagMistakeOne_(x.session_id, x.qid, type, undefined, rows); }) };
-  } finally { lock.releaseLock(); }
+  } finally { releaseLock_(lock); }
 }
 function tagMistakeOne_(sessionId, qid, type, note, rows) {
   var types = mistakeTypes_();

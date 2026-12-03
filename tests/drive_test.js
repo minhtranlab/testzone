@@ -27,7 +27,7 @@ check(fd && fd.questions.length === 4 && fd.questions.every(q => q.key !== undef
 check(G.dstats.reads === 1, 'one Drive read');
 fresh(); C.formData_('MOCK-APCAB');
 check(G.dstats.reads === 1, 'next execution: served from CacheService, no Drive read');
-const nChunks = Number([...G.cache.entries()].find(([k]) => /^tz_form_.*_n$/.test(k))[1]);
+const nChunks = Number(String([...G.cache.entries()].find(([k]) => /^tz_fc_.*_n$/.test(k))[1]).split('|').pop()); // #60 fixed key, value '<file version>|<n>'
 check(nChunks >= 1, 'form text cached in ' + nChunks + ' chunk(s) of ≤ 90 000 chars');
 
 // a big form (SAT mock with figures) is split into several cache chunks and re-joined exactly
@@ -39,7 +39,7 @@ G.cache.clear(); fresh();
 const reads0 = G.dstats.reads;
 const d98 = C.driveFormData_('MOCK-SAT98');
 fresh(); const d98b = C.driveFormData_('MOCK-SAT98');
-const n98 = Number([...G.cache.entries()].find(([k]) => /MOCK-SAT98|MOCK_SAT98/.test(k) && /_n$/.test(k))[1]);
+const n98 = Number(String([...G.cache.entries()].find(([k]) => /MOCK-SAT98|MOCK_SAT98/.test(k) && /_n$/.test(k))[1]).split('|').pop());
 check(n98 === Math.ceil(big.length / 90000) && n98 > 1, `big form (${Math.round(big.length / 1024)} KB) → ${n98} chunks`);
 check(JSON.stringify(d98b) === JSON.stringify(d98) && G.dstats.reads === reads0 + 1, 'chunks re-joined = same data, Drive read once');
 
