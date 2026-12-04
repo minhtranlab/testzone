@@ -162,13 +162,14 @@ const TC = 'TEACH-61-PEN';
     await page.click('#pen-bar [data-pc="yellow"]');
     const q2 = await page.$eval('.q.on .q-side .stem, .q.on .q-side', e => { const r = e.getBoundingClientRect(); return [r.left + 20, r.top + 20]; });
     await page.mouse.move(q2[0], q2[1]); await page.mouse.down(); await page.mouse.move(q2[0] + 200, q2[1], { steps: 8 }); await page.mouse.up(); await sleep(150);
+    const endY = await page.$eval('#pass-end', e => { const p = e.closest('.q-pass'), r = e.getBoundingClientRect(), pr = p.getBoundingClientRect(); return Math.round(r.bottom - pr.top + p.scrollTop); });   // the passage's last line, at 100 %
     await page.click('#gz-in'); await sleep(200);                        // taken at 100 %, the zoom comes back
     check(await page.isVisible('#tool-snap'), 'the go-over has a Snapshot button');
     await page.click('#tool-snap');
     await page.waitForSelector('#snap.on #snap-img', { timeout: 20000 }); await sleep(400);
     const info = await page.evaluate(() => window.TZ.snapLast());
-    const passH = await page.$eval('.q.on .q-pass', p => p.scrollHeight), passC = await page.$eval('.q.on .q-pass', p => p.clientHeight);
-    check(info && info.split && info.cssH >= passH - 820 - 10 && info.cssH > passC + 300 && info.strokes === 2, 'split question: the picture is ' + (info && info.cssW) + ' × ' + (info && info.cssH) + ' px — the whole passage (' + passH + ' px with one screen (820 px) of blank paper; the pane shows ' + passC + ' px), 2 strokes');
+    const passC = await page.$eval('.q.on .q-pass', p => p.clientHeight);
+    check(info && info.split && info.cssH >= endY && info.cssH < endY + 400 && info.cssH > passC + 300 && info.strokes === 2, 'split question: the picture is ' + (info && info.cssW) + ' × ' + (info && info.cssH) + ' px — the whole passage (its last line ends at ' + endY + ' px; the pane shows ' + passC + ' px; no blank paper), 2 strokes');
     check(/^Third_Sat_MOCK-SAT98_RW1-01\.png$|^[A-Za-z0-9_-]+_MOCK-SAT98_RW1-01\.png$/.test(info.name) && await page.$eval('#snap-dl', a => a.download) === info.name, 'file name <student>_<form>_<question>.png: ' + info.name);
     const red = await page.$eval('#snap-img', async (im, [cssW]) => { await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const k = im.naturalWidth / cssW;
       const end = g.getImageData(0, Math.round(c.height * 0.5), Math.round(c.width / 2), c.height - Math.round(c.height * 0.5)).data; let r = 0, y = 0; for (let i = 0; i < end.length; i += 4) { if (end[i] > 180 && end[i + 1] < 90 && end[i + 2] < 100) r++; if (end[i] > 200 && end[i + 1] > 170 && end[i + 2] < 140) y++; }
