@@ -110,7 +110,8 @@ function validity_(rows, partTimesMin, profile, S, secUsedMin) {
   return { reliable: reasons.length === 0, reasons: reasons, used: used, limit: limit, quick: quick, answered: answered, blank: blank, n: n };
 }
 
-function topicNames_(formId) {
+function topicNames_(formId) { return memoFn_('Questions', 'names:' + formId, function () { return topicNamesRun_(formId); }); }   // #61 once per call
+function topicNamesRun_(formId) {
   var names = {};
   var fd = formData_(formId);
   if (fd) fd.questions.forEach(function (q) { if (q.tags && q.tags.topic) names[String(q.tags.topic)] = q.tags.topic_name || ''; });

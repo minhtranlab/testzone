@@ -44,6 +44,8 @@ run node profile59_test.js                      # #59 v1.19 part 4: student prof
 run node save60_test.js                         # #60 v1.19.1: fixed form-cache keys (no pile-up), Google's passing errors retried, numbered saves (resent = once, older never over newer), submit once, one read per tab per call
 run node save60e2e_test.js                      # #60 the page: one save at a time, quiet retries ("Saving… (slow connection)"), lost replies (save + submit), submitted once
 run node zoom60_test.js                         # #60 A− / A+ on the go-over (ink follows, remembered), tap-to-zoom figures (go-over + review, never in a live test)
+run node pen61_test.js                          # #61 v1.19.2 URGENT iPad pen lag: 1 repaint per frame, cached base, live area only, scroll moves the base, even highlighter, ≤ 16 M px, pointer offset ≤ 1 px at 80–200 % (single + split), frame time 40 + 40 strokes, Snapshot
+run node profile61_test.js                      # #61 student profile with 30 attempts: one read per tab, one lookup per form, same answer
 run node guard_test.js
 run node grid_proof.js
 run node report_sheet_test.js

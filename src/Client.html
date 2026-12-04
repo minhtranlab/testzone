@@ -53,7 +53,9 @@
     calc: null, calcSci: null, desmosLoading: null, annotMode: false, lastSel: null, hlActive: null
   };
   window.TZ = A; // for the test harness / debugging
-  A.saveNow = function () { return autosave(); };                         // #60 the harness asks for a save
+  A.saveNow = function () { return autosave(); };
+  A.snapshot = function () { return snapshot(); }; A.snapLast = function () { return SNAP.last; };   // #61 tests
+  A.penStats = function () { return { frames: PEN_R.frames, rebuilds: PEN_R.rebuilds, paints: PEN_R.paints, parts: PEN_R.parts, strokes: PEN.strokes.length, live: !!PEN.live }; };   // #61 tests                         // #60 the harness asks for a save
 
   function serverNow() { return Date.now() + A.offset; }
   function lsKey() { return 'tz_s_' + A.test.session.session_id; }
@@ -1837,32 +1839,64 @@
     return b.classList.contains('split') ? [$('.q-pass', b), $('.q-side', b)].filter(Boolean) : [$('#tmain')];
   }
   function penZ() { return (A.st && A.st.zoom) || 1; }
+  /* #61 (SML #132) the layout is read ONCE per repaint / pointer event, not per stroke: penGeo() keeps the panes' rectangles,
+     scroll offsets and question anchors (and the canvas rectangle) until the end of the current task. */
+  function penGeo() {
+    if (PEN.g) return PEN.g;
+    var ps = penPanes(), q = curQ(), qb = q && qBox(q.qid), c = PEN.cv, z = penZ();
+    var g = { cr: c ? c.getBoundingClientRect() : { left: 0, top: 0 }, z: z, panes: ps.map(function (p) {
+      var r = p.getBoundingClientRect(), b = p.id === 'tmain' ? qb : p.firstElementChild, br = b ? b.getBoundingClientRect() : r;
+      return { r: r, sl: p.scrollLeft, st: p.scrollTop, a: { x: br.left - r.left + p.scrollLeft, y: br.top - r.top + p.scrollTop } };
+    }) };
+    g.key = [z, Math.round(g.cr.left), Math.round(g.cr.top), c ? c.width + 'x' + c.height : ''].concat(g.panes.map(function (o) {
+      return [o.r.left, o.r.top, o.sl, o.st, o.a.x, o.a.y].map(function (v) { return Math.round(v * 10) / 10; }).join(','); })).join('|');
+    PEN.g = g; (window.queueMicrotask || setTimeout)(function () { PEN.g = null; });
+    return g;
+  }
   function penPaneAt(x, y) {
-    var ps = penPanes();
-    for (var i = 0; i < ps.length; i++) { var r = ps[i].getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i; }
+    var ps = penGeo().panes;
+    for (var i = 0; i < ps.length; i++) { var r = ps[i].r; if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i; }
     return ps.length - 1;
   }
-  function penLocal(i, x, y) { var p = penPanes()[i], r = p.getBoundingClientRect(); return [x - r.left + p.scrollLeft, y - r.top + p.scrollTop]; }
+  function penLocal(i, x, y) { var o = penGeo().panes[i]; return o ? [x - o.r.left + o.sl, y - o.r.top + o.st] : [x, y]; }
   /** #60 (SML #126) where the question content starts in a pane (pane coordinates): the single page = the question box (its
    *  column is centred, so it moves sideways when the zoom changes); a split pane = its own content. Ink is kept relative to it. */
-  function penAnchor(i) {
-    var p = penPanes()[i]; if (!p) return { x: 0, y: 0 };
-    var q = curQ(), b = p.id === 'tmain' ? (q && qBox(q.qid)) : p.firstElementChild; if (!b) return { x: 0, y: 0 };
-    var pr = p.getBoundingClientRect(), br = b.getBoundingClientRect();
-    return { x: br.left - pr.left + p.scrollLeft, y: br.top - pr.top + p.scrollTop };
+  function penAnchor(i) { var o = penGeo().panes[i]; return o ? o.a : { x: 0, y: 0 }; }
+  /* #61 (SVL #31 D) ink follows its paragraph: a stroke remembers the block it starts on (a paragraph, a choice, a figure …)
+     and is kept relative to that block's corner — a zoom that re-wraps a long passage moves the paragraph, and the ink with it. */
+  var PEN_BLOCKS = 'p, li, h1, h2, h3, h4, blockquote, table, .stem, .ch-row, .q-fig, .spr-box';
+  function penBlocks(i) {
+    var g = penGeo(), o = g.panes[i]; if (!o) return [];
+    if (!o.blocks) { var p = penPanes()[i], q = curQ(), root = p && (p.id === 'tmain' ? (q && qBox(q.qid)) : p); o.blocks = root ? Array.prototype.slice.call(root.querySelectorAll(PEN_BLOCKS)) : []; }
+    return o.blocks;
+  }
+  function penBlockAt(i, x, y) {                                       // the smallest block under the point (else the nearest above)
+    var bl = penBlocks(i), best = -1, bh = Infinity, above = -1, ay = -Infinity;
+    for (var k = 0; k < bl.length; k++) { var r = bl[k].getBoundingClientRect(); if (!r.height) continue;
+      if (y >= r.top && y <= r.bottom && r.height < bh) { best = k; bh = r.height; }
+      else if (r.bottom < y && r.bottom > ay) { above = k; ay = r.bottom; } }
+    return best >= 0 ? best : above;
+  }
+  function penBlockAnchor(i, k) {                                      // that block's corner in pane coordinates (read once per frame)
+    var g = penGeo(), o = g.panes[i]; if (!o) return null;
+    o.ba = o.ba || {}; if (k in o.ba) return o.ba[k];
+    var b = penBlocks(i)[k], r = b && b.getBoundingClientRect();
+    return (o.ba[k] = r && (r.width || r.height) ? { x: r.left - o.r.left + o.sl, y: r.top - o.r.top + o.st } : null);
   }
   /** stroke → screen points (null when its pane is gone) */
   function penScreen(s) {
-    var p = penPanes()[s.pane]; if (!p) return null;
-    var r = p.getBoundingClientRect(), k = penZ() / (s.z || 1);
-    if (s.ax === undefined) return s.pts.map(function (q) { return [r.left + (q[0] * k) - p.scrollLeft, r.top + (q[1] * k) - p.scrollTop]; });
-    var a = penAnchor(s.pane);                                            // #60 scaled around the question: the ink follows a zoom
-    return s.pts.map(function (q) { return [r.left - p.scrollLeft + a.x + (q[0] - s.ax) * k, r.top - p.scrollTop + a.y + (q[1] - s.ay) * k]; });
+    var g = penGeo(), o = g.panes[s.pane]; if (!o) return null;
+    var r = o.r, k = g.z / (s.z || 1);
+    if (s.ax === undefined) return s.pts.map(function (q) { return [r.left + (q[0] * k) - o.sl, r.top + (q[1] * k) - o.st]; });
+    var a = o.a, ax = s.ax, ay = s.ay;                                    // #60 scaled around the question: the ink follows a zoom
+    if (s.bi !== undefined) { var ba = penBlockAnchor(s.pane, s.bi); if (ba) { a = ba; ax = s.bx; ay = s.by; } }   // #61 … around its paragraph
+    return s.pts.map(function (q) { return [r.left - o.sl + a.x + (q[0] - ax) * k, r.top - o.st + a.y + (q[1] - ay) * k]; });
   }
   function penRemove() {
     if (PEN.cv && PEN.cv.parentNode) PEN.cv.parentNode.removeChild(PEN.cv);
     if (PEN.ro) { try { PEN.ro.disconnect(); } catch (e) {} PEN.ro = null; }
-    PEN.cv = null; PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null;
+    PEN.cv = null; PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null; PEN.live = null; PEN.g = null;
+    if (PEN_R.raf) { cancelAnimationFrame(PEN_R.raf); PEN_R.raf = 0; PEN_R.base = false; }
   }
   function penCanvas() {
     if (!PEN.cv || !PEN.cv.parentNode) {
@@ -1875,12 +1909,17 @@
     if (!PEN.ro) return;
     penPanes().forEach(function (p) { if (!p._penObs) { p._penObs = 1; try { PEN.ro.observe(p); } catch (e) {} } });
   }
-  function penSize() {
+  /** the canvas over #tmain (screen-sized). quiet = only when something moved / resized (a pen down must not repaint all). */
+  function penSize(quiet) {
     var c = PEN.cv; if (!c) return;
     var tm = $('#tmain'), sr = $('#scr-test').getBoundingClientRect(), r = tm.getBoundingClientRect();
-    var w = tm.clientWidth, h = tm.clientHeight, dpr = window.devicePixelRatio || 1;
-    c.style.left = (r.left - sr.left) + 'px'; c.style.top = (r.top - sr.top) + 'px';
-    if (c._w !== w || c._h !== h) { c._w = w; c._h = h; c.style.width = w + 'px'; c.style.height = h + 'px'; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    var w = tm.clientWidth, h = tm.clientHeight, sc = window.devicePixelRatio || 1, L = (r.left - sr.left) + 'px', T = (r.top - sr.top) + 'px';
+    if (w * h * sc * sc > PEN_MAXPX) sc = Math.sqrt(PEN_MAXPX / Math.max(1, w * h)) * 0.998;   // #61 (SML #132) under iPad Safari's canvas limit
+    var moved = c.style.left !== L || c.style.top !== T, sized = c._w !== w || c._h !== h || c._s !== sc;
+    if (moved) { c.style.left = L; c.style.top = T; }
+    if (sized) { c._w = w; c._h = h; c._s = sc; c.style.width = w + 'px'; c.style.height = h + 'px'; c.width = Math.round(w * sc); c.height = Math.round(h * sc); }
+    PEN.g = null;
+    if (quiet && !moved && !sized) return;
     penDraw();
   }
   function penSoon() { if (PEN.raf) return; PEN.raf = requestAnimationFrame(function () { PEN.raf = 0; if (PEN.cv) penSize(); }); }
@@ -1890,29 +1929,164 @@
       if (!b) b = { l: q[0], t: q[1], r: q[0], b: q[1] }; else { b.l = Math.min(b.l, q[0]); b.t = Math.min(b.t, q[1]); b.r = Math.max(b.r, q[0]); b.b = Math.max(b.b, q[1]); } }); });
     return b && { l: b.l - 8, t: b.t - 8, r: b.r + 8, b: b.b + 8 };
   }
-  function penDraw() {
-    var c = PEN.cv; if (!c || !c._w) return;
-    var g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, cr = c.getBoundingClientRect();
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, c._w, c._h);
-    var k = penZ();
-    PEN.strokes.filter(function (s) { return PEN_HL[s.c]; }).concat(PEN.strokes.filter(function (s) { return !PEN_HL[s.c]; })).forEach(function (s) { // highlighters first
-      var p = penScreen(s); if (!p || !p.length) return;
-      var hl = !!PEN_HL[s.c], z = k / (s.z || 1);
-      g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = PEN_C[s.c];
-      g.lineWidth = (hl ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * z;
-      g.beginPath(); g.moveTo(p[0][0] - cr.left, p[0][1] - cr.top);
-      if (p.length === 1) g.lineTo(p[0][0] - cr.left + 0.1, p[0][1] - cr.top);
-      for (var i = 1; i < p.length; i++) g.lineTo(p[i][0] - cr.left, p[i][1] - cr.top);
-      g.stroke(); g.restore();
+  /* #61 (URGENT, SML #132 / MSB #85 — same code in every app with this pen bar) the drawing is TWO layers:
+       · a cached off-screen BASE with every finished stroke (highlighters first, under the ink), rebuilt only when the strokes
+         change (undo / redo / erase / clear / delete / move / a highlighter done) or the page moves (zoom, scroll, resize,
+         divider, question) — a finished pen stroke is simply added on top;
+       · the visible canvas = the base + the LIVE stroke (the one being drawn) + the lasso / selection box.
+     Pointer events only collect points; the screen is repainted at most ONCE per animation frame (penFrame), and while a stroke
+     is drawn only the area it covers. A highlighter stroke is drawn SOLID on an off-screen canvas the size of ITS box and put on
+     once with its alpha: one even colour where it crosses itself, a NEW stroke on top darkens. Canvas ≤ 16 M device pixels.
+     Before: every pointer event (≈ 4 per frame with an Apple Pencil) repainted every stroke, reading the layout per stroke. */
+  var PEN_HL_SOLID = { yellow: ['#f5c400', 0.38], pink: ['#ff6fb5', 0.34], lgreen: ['#6ed66e', 0.36] }, PEN_OFF = null;
+  var PEN_MAXPX = 16000000, PEN_R = { raf: 0, base: false, frames: 0, rebuilds: 0, paints: 0, parts: 0 };
+  function penLayer(c) {
+    var o = c._base; if (!o) { o = c._base = document.createElement('canvas'); o._dirty = true; }
+    if (o.width !== c.width || o.height !== c.height) { o.width = c.width; o.height = c.height; o._dirty = true; }
+    return o;
+  }
+  function penLW(s, z) { return (PEN_HL[s.c] ? (s.w === 2 ? 28 : 16) : (s.w === 2 ? 5 : 2.5)) * z / (s.z || 1); }
+  function penPath(x, p, lw, col) {
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = col; x.lineWidth = lw;
+    x.beginPath(); x.moveTo(p[0][0], p[0][1]);
+    if (p.length === 1) x.lineTo(p[0][0] + 0.1, p[0][1]);
+    for (var j = 1; j < p.length; j++) x.lineTo(p[j][0], p[j][1]);
+    x.stroke();
+  }
+  /** a stroke in canvas CSS px (screen points − the canvas corner) */
+  function penPts(s, g) { var p = penScreen(s); if (!p) return null; var l = g.cr.left, t = g.cr.top; return p.map(function (q) { return [q[0] - l, q[1] - t]; }); }
+  function penStroke(x, s, c, g) { var p = penPts(s, g); if (p && p.length) penStrokePts(x, s, c, g, p); }
+  /** a stroke given its points (canvas CSS px) — the screen and the Snapshot draw the same way */
+  function penStrokePts(x, s, c, g, p) {
+    var r = c._s || 1, lw = penLW(s, g.z);
+    if (!PEN_HL[s.c]) { x.save(); x.setTransform(r, 0, 0, r, 0, 0); penPath(x, p, lw, PEN_C[s.c]); x.restore(); return; }
+    var sc = PEN_HL_SOLID[s.c] || ['#f5c400', 0.38], pad = lw / 2 + 2, l = Infinity, t = Infinity, rr = -Infinity, b = -Infinity;
+    p.forEach(function (q) { if (q[0] < l) l = q[0]; if (q[0] > rr) rr = q[0]; if (q[1] < t) t = q[1]; if (q[1] > b) b = q[1]; });
+    var L = Math.max(0, Math.floor((l - pad) * r)), T = Math.max(0, Math.floor((t - pad) * r)),
+        R = Math.min(c.width, Math.ceil((rr + pad) * r)), B = Math.min(c.height, Math.ceil((b + pad) * r)), W = R - L, H = B - T;
+    if (W <= 0 || H <= 0) return;
+    if (!PEN_OFF) PEN_OFF = document.createElement('canvas');
+    if (PEN_OFF.width < W || PEN_OFF.height < H) { PEN_OFF.width = Math.max(PEN_OFF.width, W); PEN_OFF.height = Math.max(PEN_OFF.height, H); }
+    var o = PEN_OFF.getContext('2d');
+    o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, W, H); o.setTransform(r, 0, 0, r, -L, -T);
+    penPath(o, p, lw, sc[0]);
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = sc[1]; x.drawImage(PEN_OFF, 0, 0, W, H, L, T, W, H); x.restore();
+  }
+  function penLive() { return PEN.live || []; }
+  function penRebuild(c, g) {
+    var o = penLayer(c), x = o.getContext('2d'), lv = penLive();
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, o.width, o.height);
+    PEN.strokes.forEach(function (s) { if (PEN_HL[s.c] && lv.indexOf(s) < 0) penStroke(x, s, c, g); });
+    PEN.strokes.forEach(function (s) { if (!PEN_HL[s.c] && lv.indexOf(s) < 0) penStroke(x, s, c, g); });
+    o._dirty = false; o._key = g.key; o._geo = g; PEN_R.rebuilds++;
+  }
+  /* #61 scrolling a pane with many strokes: the base is MOVED by the scroll (one copy) and only the strip that comes into view
+     is drawn again; an exact rebuild follows once the scrolling stops (strokes spilling over the divider). */
+  function penShiftable(a, b) {
+    if (!a || !b || a.z !== b.z || a.panes.length !== b.panes.length || Math.round(a.cr.left) !== Math.round(b.cr.left) || Math.round(a.cr.top) !== Math.round(b.cr.top)) return false;
+    return a.panes.every(function (p, i) { var q = b.panes[i];
+      return Math.abs(p.r.left - q.r.left) < 0.5 && Math.abs(p.r.top - q.r.top) < 0.5 && Math.abs(p.r.width - q.r.width) < 0.5 && Math.abs(p.r.height - q.r.height) < 0.5 &&
+             Math.abs(p.a.x - q.a.x) < 0.5 && Math.abs(p.a.y - q.a.y) < 0.5; });
+  }
+  var PEN_SETTLE = 0;
+  function penShift(c, o0, a, g) {
+    // ping-pong: the moved picture is drawn into the second base canvas (one copy), which then becomes the base
+    var o = c._base2; if (!o) o = c._base2 = document.createElement('canvas');
+    if (o.width !== o0.width || o.height !== o0.height) { o.width = o0.width; o.height = o0.height; }
+    var r = c._s || 1, x = o.getContext('2d'), lv = penLive(), moved = g.panes.filter(function (q, i) { return q.sl !== a.panes[i].sl || q.st !== a.panes[i].st; }).length;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, o.width, o.height);
+    if (moved < g.panes.length) x.drawImage(o0, 0, 0);                   // a pane that did not scroll stays as it is
+    g.panes.forEach(function (q, i) {
+      var p = a.panes[i], dx = q.sl - p.sl, dy = q.st - p.st; if (!dx && !dy) return;
+      var L = Math.max(0, Math.round((q.r.left - g.cr.left) * r)), T = Math.max(0, Math.round((q.r.top - g.cr.top) * r)),
+          R = Math.min(o.width, Math.round((q.r.right - g.cr.left) * r)), B = Math.min(o.height, Math.round((q.r.bottom - g.cr.top) * r)), W = R - L, H = B - T;
+      if (W <= 0 || H <= 0) return;
+      var ddx = Math.round(dx * r), ddy = Math.round(dy * r);
+      x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); x.rect(L, T, W, H); x.clip(); x.clearRect(L, T, W, H);
+      x.drawImage(o0, -ddx, -ddy);                                       // the whole old base, moved by the scroll (clipped to this pane)
+      // the strips now in view: the strokes of this pane, drawn again there only
+      var strips = [];
+      if (ddy > 0) strips.push([L, Math.max(T, B - ddy), R, B]); else if (ddy < 0) strips.push([L, T, R, Math.min(B, T - ddy)]);
+      if (ddx > 0) strips.push([Math.max(L, R - ddx), T, R, B]); else if (ddx < 0) strips.push([L, T, Math.min(R, L - ddx), B]);
+      strips.forEach(function (st) {
+        x.save(); x.beginPath(); x.rect(st[0], st[1], st[2] - st[0], st[3] - st[1]); x.clip();
+        x.clearRect(st[0], st[1], st[2] - st[0], st[3] - st[1]);           // what slid in from outside the pane is not ink
+        var hit = function (s) { if (s.pane !== i || lv.indexOf(s) >= 0) return false; var pad = penLW(s, g.z) / 2 + 2, p = penPts(s, g) || [];
+          return p.some(function (v) { return (v[0] + pad) * r >= st[0] && (v[0] - pad) * r <= st[2] && (v[1] + pad) * r >= st[1] && (v[1] - pad) * r <= st[3]; }); };
+        PEN.strokes.forEach(function (s) { if (PEN_HL[s.c] && hit(s)) penStroke(x, s, c, g); });
+        PEN.strokes.forEach(function (s) { if (!PEN_HL[s.c] && hit(s)) penStroke(x, s, c, g); });
+        x.restore();
+      });
+      x.restore();
     });
+    o._key = g.key; o._geo = g; o._dirty = false; c._base2 = o0; c._base = o; PEN_R.shifts = (PEN_R.shifts || 0) + 1;
+    clearTimeout(PEN_SETTLE); PEN_SETTLE = setTimeout(function () { if (PEN.cv && PEN.cv._base) { PEN.cv._base._dirty = true; penFrame(true); } }, 220);
+  }
+  /** the device-pixel rectangle the live things cover now (live strokes, the selection box, the lasso), or null */
+  function penLiveRect(c, g) {
+    var r = c._s || 1, l = Infinity, t = Infinity, rr = -Infinity, b = -Infinity;
+    var add = function (x, y, pad) { if (x - pad < l) l = x - pad; if (x + pad > rr) rr = x + pad; if (y - pad < t) t = y - pad; if (y + pad > b) b = y + pad; };
+    penLive().forEach(function (s) { var pad = penLW(s, g.z) / 2 + 2; (penPts(s, g) || []).forEach(function (q) { add(q[0], q[1], pad); }); });
     var bx = PEN.sel.length ? penBox(PEN.sel) : null;
-    if (bx) { g.save(); g.setLineDash([6, 4]); g.strokeStyle = '#1f5fd6'; g.lineWidth = 1.5; g.strokeRect(bx.l - cr.left, bx.t - cr.top, bx.r - bx.l, bx.b - bx.t); g.restore(); }
+    if (bx) { add(bx.l - g.cr.left, bx.t - g.cr.top, 3); add(bx.r - g.cr.left, bx.b - g.cr.top, 3); }
+    if (PEN.lasso) PEN.lasso.forEach(function (q) { add(q[0] - g.cr.left, q[1] - g.cr.top, 3); });
+    if (l === Infinity) return null;
+    var L = Math.max(0, Math.floor(l * r)), T = Math.max(0, Math.floor(t * r)), R = Math.min(c.width, Math.ceil(rr * r)), B = Math.min(c.height, Math.ceil(b * r));
+    return R > L && B > T ? { L: L, T: T, R: R, B: B } : null;
+  }
+  function penUnion(a, b) { return !a ? b : !b ? a : { L: Math.min(a.L, b.L), T: Math.min(a.T, b.T), R: Math.max(a.R, b.R), B: Math.max(a.B, b.B) }; }
+  /** paint: the whole canvas, or (rect, device px) only that part; the base is rebuilt when asked or when the page moved */
+  function penPaint(rebuild, rect) {
+    var c = PEN.cv; if (!c || !c._w) return;
+    var g = penGeo(), o = penLayer(c), lv = penLive(), r = c._s || 1;
+    if (!rebuild && !o._dirty && o._key !== g.key && penShiftable(o._geo, g)) { penShift(c, o, o._geo, g); o = c._base; rect = null; }   // a scroll: move the base
+    else if (rebuild || o._dirty || o._key !== g.key) { penRebuild(c, g); rect = null; }
+    var x = c.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    if (rect) {
+      var W = rect.R - rect.L, H = rect.B - rect.T;
+      x.save(); x.beginPath(); x.rect(rect.L, rect.T, W, H); x.clip();
+      x.clearRect(rect.L, rect.T, W, H); x.drawImage(o, rect.L, rect.T, W, H, rect.L, rect.T, W, H);
+    } else { x.clearRect(0, 0, c.width, c.height); x.drawImage(o, 0, 0); }
+    lv.forEach(function (s) { if (PEN_HL[s.c]) penStroke(x, s, c, g); });
+    lv.forEach(function (s) { if (!PEN_HL[s.c]) penStroke(x, s, c, g); });
+    x.setTransform(r, 0, 0, r, 0, 0);
+    var bx = PEN.sel.length ? penBox(PEN.sel) : null, l0 = g.cr.left, t0 = g.cr.top;
+    if (bx) { x.save(); x.setLineDash([6, 4]); x.strokeStyle = '#1f5fd6'; x.lineWidth = 1.5; x.strokeRect(bx.l - l0, bx.t - t0, bx.r - bx.l, bx.b - bx.t); x.restore(); }
     if (PEN.lasso && PEN.lasso.length > 1) {
-      g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#555'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(PEN.lasso[0][0] - cr.left, PEN.lasso[0][1] - cr.top);
-      PEN.lasso.forEach(function (q) { g.lineTo(q[0] - cr.left, q[1] - cr.top); }); g.stroke(); g.restore();
+      x.save(); x.setLineDash([4, 4]); x.strokeStyle = '#555'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(PEN.lasso[0][0] - l0, PEN.lasso[0][1] - t0);
+      PEN.lasso.forEach(function (q) { x.lineTo(q[0] - l0, q[1] - t0); }); x.stroke(); x.restore();
     }
-    var d = $('#pen-del'); if (d) d.hidden = !PEN.sel.length;
-    penUndoSync();
+    if (rect) x.restore(); else c._live = penLiveRect(c, g);
+    PEN_R.paints++; if (rect) PEN_R.parts++;
+    if (!rect) { var d = $('#pen-del'); if (d) d.hidden = !PEN.sel.length; penUndoSync(); }
+  }
+  /** the full repaint, now (a discrete change: undo, redo, clear, delete, tool, zoom, scroll, resize, a question) */
+  function penDraw() { if (PEN_R.raf) { cancelAnimationFrame(PEN_R.raf); PEN_R.raf = 0; } PEN_R.base = false; penPaint(true); }
+  /** a repaint at the next animation frame, at most one per frame (pointer moves); rebuild = the base changed too */
+  function penFrame(rebuild) {
+    if (rebuild) PEN_R.base = true;
+    if (PEN_R.raf) return;
+    PEN_R.raf = requestAnimationFrame(function () {
+      PEN_R.raf = 0; var rb = PEN_R.base, c = PEN.cv; PEN_R.base = false; PEN_R.frames++;
+      if (!c) return;
+      if (rb) { penPaint(true); return; }
+      var g = penGeo(), o = penLayer(c);
+      if (o._dirty || o._key !== g.key) { penPaint(false); return; }  // the page moved under the stroke: everything once
+      var now = penLiveRect(c, g), rc = penUnion(c._live, now); c._live = now;
+      if (rc) penPaint(false, rc);
+    });
+  }
+  /** a finished stroke: a pen stroke is added to the base as it is; a highlighter rebuilds the base once (under the ink) */
+  function penCommit(s) {
+    if (PEN_R.raf) { cancelAnimationFrame(PEN_R.raf); PEN_R.raf = 0; }
+    var rb = PEN_R.base; PEN_R.base = false;
+    var c = PEN.cv, g = penGeo(), o = c && c._base;
+    if (!rb && c && c._w && o && !o._dirty && o._key === g.key && !PEN_HL[s.c] && PEN.strokes.indexOf(s) >= 0) {
+      var rc = penUnion(c._live, penLiveRect(c, g)); PEN.live = null;
+      penStroke(o.getContext('2d'), s, c, g); c._live = null;
+      penPaint(false, rc); penUndoSync();
+    } else { PEN.live = null; penPaint(true); }
   }
   function penUndoSync() {                                             // #59 (SML #124) Undo / Redo look off when there is nothing to do
     var u = $('#pen-undo'), r = $('#pen-redo');
@@ -1934,7 +2108,7 @@
       var hit = PEN.strokes.filter(function (s) { return (penScreen(s) || []).some(function (q) { return Math.abs(q[0] - x) < 12 && Math.abs(q[1] - y) < 12; }); });
       if (!hit.length) return;
       if (!cur.saved) { penSnap(); cur.saved = true; }
-      PEN.strokes = PEN.strokes.filter(function (s) { return hit.indexOf(s) < 0; }); PEN.sel = []; penDraw();
+      PEN.strokes = PEN.strokes.filter(function (s) { return hit.indexOf(s) < 0; }); PEN.sel = []; penFrame(true);   // #61 one repaint per frame
     };
     // #53 a Pencil touch must never become a text selection / scroll (iPadOS runs those on touch events)
     var stylus = function (e) { var t = e.touches && e.touches[0]; if (PEN.on && t && t.touchType === 'stylus') { e.preventDefault(); if (!PEN.penSeen) { PEN.penSeen = true; penFingerSync(); } } };
@@ -1950,19 +2124,20 @@
       if (e.pointerType === 'touch' && !penFingerDraws()) {                // the finger scrolls the pane under it
         var sp = penPanes()[penPaneAt(e.clientX, e.clientY)]; cur = { id: e.pointerId, scroll: sp, x: e.clientX, y: e.clientY, t: performance.now(), vx: 0, vy: 0 }; return;
       }
-      penSize();
+      penSize(true);                                                   // #61 only if the page moved / resized
       var x = e.clientX, y = e.clientY;
       if (PEN.tool === 'eraser') { cur = { id: e.pointerId, erase: true }; erase(x, y); return; }
       if (PEN.tool === 'select') {
         var bx = PEN.sel.length ? penBox(PEN.sel) : null;
         if (bx && x >= bx.l && x <= bx.r && y >= bx.t && y <= bx.b) { penSnap(); cur = { id: e.pointerId, move: true, x: x, y: y }; return; }
-        PEN.sel = []; PEN.lasso = [[x, y]]; cur = { id: e.pointerId, lasso: true }; penDraw(); return;
+        PEN.sel = []; PEN.lasso = [[x, y]]; cur = { id: e.pointerId, lasso: true }; penFrame(); return;
       }
       penSnap(); PEN.sel = [];
       var i = penPaneAt(x, y);
-      var an = penAnchor(i);
-      cur = { c: PEN.color, w: PEN.w, pane: i, z: penZ(), ax: an.x, ay: an.y, pts: [penLocal(i, x, y)] }; Object.defineProperty(cur, 'id', { value: e.pointerId, enumerable: false }); // id not kept in Undo copies
-      PEN.strokes = PEN.strokes.concat([cur]); penDraw();
+      var an = penAnchor(i), bk = penBlockAt(i, x, y), ba = bk >= 0 ? penBlockAnchor(i, bk) : null;
+      cur = { c: PEN.color, w: PEN.w, pane: i, z: penZ(), ax: an.x, ay: an.y, pts: [penLocal(i, x, y)] };
+      if (ba) { cur.bi = bk; cur.bx = ba.x; cur.by = ba.y; } Object.defineProperty(cur, 'id', { value: e.pointerId, enumerable: false }); // id not kept in Undo copies
+      PEN.strokes = PEN.strokes.concat([cur]); PEN.live = [cur]; penFrame();
     });
     c.addEventListener('pointermove', function (e) {
       if (!cur || e.pointerId !== cur.id) return; e.preventDefault();
@@ -1975,11 +2150,11 @@
       if (cur.move) {
         var dx = e.clientX - cur.x, dy = e.clientY - cur.y; cur.x = e.clientX; cur.y = e.clientY;
         PEN.sel.forEach(function (s) { var k = (s.z || 1) / penZ(); s.pts.forEach(function (q) { q[0] += dx * k; q[1] += dy * k; }); });
-        penDraw(); return;
+        penFrame(true); return;
       }
-      if (cur.lasso) { PEN.lasso.push([e.clientX, e.clientY]); penDraw(); return; }
+      if (cur.lasso) { PEN.lasso.push([e.clientX, e.clientY]); penFrame(); return; }
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; if (!evs.length) evs = [e];
-      evs.forEach(function (v) { cur.pts.push(penLocal(cur.pane, v.clientX, v.clientY)); }); penDraw();
+      evs.forEach(function (v) { cur.pts.push(penLocal(cur.pane, v.clientX, v.clientY)); }); penFrame();   // #61 points now, paint at the next frame
     });
     var end = function (e) {
       if (cur && e && e.pointerId !== undefined && cur.id !== e.pointerId) return;
@@ -1996,6 +2171,8 @@
         PEN.sel = poly.length > 2 ? PEN.strokes.filter(function (s) { var p = penScreen(s) || []; var n = p.filter(function (q) { return inPoly(q, poly); }).length; return p.length && n >= Math.max(1, p.length / 2); }) : [];
         PEN.lasso = null; penDraw();
       }
+      if (cur && cur.move) penDraw();
+      if (cur && cur.pts && PEN.live && PEN.live[0] === cur) penCommit(cur);   // #61 a finished stroke
       cur = null;
     };
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { c.addEventListener(t, end); });
@@ -2005,7 +2182,7 @@
     }, { passive: false });
   }
   function penNewQuestion(qid) {
-    PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null; PEN.qid = qid; penUndoSync();
+    PEN.strokes = []; PEN.hist = []; PEN.redo = []; PEN.sel = []; PEN.lasso = null; PEN.live = null; PEN.qid = qid; penUndoSync();
     if (PEN.cv) setTimeout(function () { if (PEN.cv) { penObserve(); penSize(); } }, 0);
     if (PEN.on) setTimeout(function () { if (PEN.on) penCanvas(); }, 0);
   }
@@ -2084,6 +2261,87 @@
       figZoom(im.currentSrc || im.src, im.alt);
     });
   }
+  /* #61 (SVL #38 / SML #127, from Math Gym #13) Snapshot (teacher go-over): the question as on screen + the ink (pen and
+     highlighters) as ONE picture. Taken at 100 % (the zoom comes back after), a split question with both panes opened to their
+     full length side by side (a long passage is whole in the picture), the ink drawn on at the same places. html2canvas 1.4.1
+     is loaded on first use. File name <student>_<form>_<question>.png; Download / Share / iPad: press and hold the picture. */
+  var H2C = null, SNAP = { blob: null, last: null };
+  function h2c() {
+    if (window.html2canvas) return Promise.resolve(window.html2canvas);
+    if (!H2C) H2C = new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'; sc.onload = function () { ok(window.html2canvas); }; sc.onerror = function () { H2C = null; no(new Error('Could not load the snapshot tool')); }; document.head.appendChild(sc); });
+    return H2C;
+  }
+  function snapName(q) {
+    var who = (VW && VW.d && (VW.d.student || VW.d.student_code)) || (VW && VW.go && VW.go.cls ? 'class' : 'student');
+    var clean = function (x) { return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_+|_+$/g, ''); };
+    var form = (VW && VW.d && VW.d.form_id) || (A.st && A.st.form_id) || 'form';
+    return clean(who) + '_' + clean(form) + '_' + clean(q.part + '-' + String(q.display_no).padStart(2, '0')) + '.png';
+  }
+  function snapshot() {
+    var q = curQ(), box = q && qBox(q.qid), btn = $('#tool-snap'); if (!box || !VW || !VW.go) return Promise.resolve(null);
+    var lab = btn && $('span', btn); if (btn) { btn.disabled = true; if (lab) lab.textContent = 'Snapshot…'; }
+    var z0 = (A.st && A.st.zoom) || 1, done = function () { if (btn) { btn.disabled = false; if (lab) lab.textContent = 'Snapshot'; } if (z0 !== 1 && A.st) { A.st.zoom = z0; applyZoom(); } };
+    if (z0 !== 1) { A.st.zoom = 1; applyZoom(); }
+    return h2c().then(function (H2) {
+      return new Promise(function (ok) { requestAnimationFrame(function () { setTimeout(ok, 120); }); }).then(function () {
+        if (PEN.cv) penSize();
+        var split = box.classList.contains('split'), br = box.getBoundingClientRect(), panes = split ? [$('.q-pass', box), $('.q-side', box)].filter(Boolean) : [];
+        PEN.g = null;
+        // the ink in picture coordinates (CSS px from the question box's top-left; a split pane = its full length)
+        var g = penGeo(), ink = PEN.strokes.map(function (s) {
+          var p = penScreen(s), o = g.panes[s.pane]; if (!p || !o) return null;
+          var dx = split ? o.sl : 0, dy = split ? o.st : 0;
+          return { s: s, pts: p.map(function (v) { return [v[0] - br.left + dx, v[1] - br.top + dy]; }) };
+        }).filter(Boolean);
+        var lowest = 0; ink.forEach(function (k) { k.pts.forEach(function (v) { if (v[1] > lowest) lowest = v[1]; }); });
+        var paneEnd = function (p) { var pr = p.getBoundingClientRect(), last = 0; Array.prototype.forEach.call(p.children, function (c) { var r = c.getBoundingClientRect(); if (r.height) last = Math.max(last, r.bottom - pr.top + p.scrollTop); }); return last + 40; };   // not the blank paper
+        var full = split ? Math.max.apply(null, panes.map(paneEnd)) : (function () {
+          var last = 0; Array.prototype.forEach.call(box.children, function (c) { var r = c.getBoundingClientRect(); if (r.height) last = Math.max(last, r.bottom - br.top); }); return last + 24; })();
+        var H = Math.ceil(Math.max(full, lowest + 30)), W = Math.ceil(br.width), sc = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+        if (W * H * sc * sc > PEN_MAXPX) sc = Math.max(0.5, Math.sqrt(PEN_MAXPX / (W * H)) * 0.99);
+        var mark = 'snap' + Date.now(); box.setAttribute('data-snap', mark);
+        return H2(box, { backgroundColor: '#ffffff', scale: sc, width: W, height: H, windowWidth: document.documentElement.clientWidth, logging: false, useCORS: true,
+          onclone: function (doc) {
+            doc.documentElement.classList.add('snapping');
+            var b = doc.querySelector('[data-snap="' + mark + '"]'); if (!b) return;
+            var tm = doc.getElementById('tmain'); if (tm) { tm.style.overflow = 'visible'; tm.style.height = 'auto'; }
+            b.style.height = H + 'px'; b.style.maxHeight = 'none'; b.style.overflow = 'visible';
+            if (split) Array.prototype.forEach.call(b.querySelectorAll('.q-pass, .q-side'), function (p) { p.style.height = H + 'px'; p.style.maxHeight = 'none'; p.style.overflow = 'visible'; p.scrollTop = 0; });
+            var cv = doc.querySelectorAll('canvas.pen-cv'); Array.prototype.forEach.call(cv, function (c) { c.style.display = 'none'; });
+          } }).then(function (cv) {
+          box.removeAttribute('data-snap');
+          var x = cv.getContext('2d'), fake = { width: cv.width, height: cv.height, _s: sc }, gg = { cr: { left: 0, top: 0 }, z: 1 };
+          // the ink on top: highlighters first (one even stroke each), then the pen — same drawing as on screen
+          var draw = function (k) { var s0 = k.s, pts = k.pts; penStrokePts(x, s0, fake, gg, pts); };
+          ink.filter(function (k) { return PEN_HL[k.s.c]; }).forEach(draw); ink.filter(function (k) { return !PEN_HL[k.s.c]; }).forEach(draw);
+          done(); snapShow(cv, snapName(q), { w: cv.width, h: cv.height, cssW: W, cssH: H, split: split, strokes: ink.length });
+          return cv;
+        });
+      });
+    }).catch(function (e) { try { box.removeAttribute('data-snap'); } catch (x) {} done(); toast('Snapshot did not work here — use the iPad screenshot.', 3500); return null; });
+  }
+  function snapShow(cv, name, info) {
+    var url = cv.toDataURL('image/png'), box = $('#snap');
+    if (!box) {
+      box = el('div', { class: 'snapcover', id: 'snap' },
+        '<div class="snapbox" role="dialog" aria-modal="true" aria-label="Snapshot"><div class="snap-bar"><b>Snapshot</b><span class="snap-name" id="snap-name"></span>' +
+        '<a class="btn-blue snap-dl" id="snap-dl">Download</a><button type="button" class="btn-outline" id="snap-share">Share</button><button type="button" class="hz-link" id="snap-close">Close</button></div>' +
+        '<p class="muted snap-tip">iPad: press and hold the picture → Save to Photos / Copy / Share.</p><img id="snap-img" alt="Snapshot of the question"></div>');
+      document.body.appendChild(box);
+      $('#snap-close').onclick = function () { box.classList.remove('on'); };
+      box.addEventListener('click', function (e) { if (e.target === box) box.classList.remove('on'); });
+      $('#snap-share').onclick = function () {
+        var f = SNAP.blob && window.File && new File([SNAP.blob], SNAP.name, { type: 'image/png' });
+        var no = function (e) { if (!e || e.name !== 'AbortError') $('#snap-share').textContent = 'Share is not allowed here — press and hold the picture'; };
+        if (f && navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: SNAP.name }).catch(no); else no();
+      };
+    }
+    SNAP.name = name; $('#snap-img').src = url; $('#snap-dl').href = url; $('#snap-dl').download = name; $('#snap-name').textContent = name; $('#snap-share').textContent = 'Share';
+    SNAP.blob = null; try { cv.toBlob(function (b) { SNAP.blob = b; }); } catch (e) {}
+    $('#snap-share').hidden = !(navigator.canShare && window.File);
+    SNAP.last = Object.assign({ name: name }, info);
+    box.classList.add('on');
+  }
   function initPen() {
     $('#tool-pen').onclick = function () { penSet(!PEN.bar); };
     var onAuto = function () { if (!PEN.on) penOn(true); };              // a colour / width / Eraser / Select turns the pen on
@@ -2106,7 +2364,8 @@
       var t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
       e.preventDefault(); penDelSel();
     });
-    $('#tmain').addEventListener('scroll', function () { if (PEN.cv && PEN.strokes.length) penSoon(); }, true); // panes scroll → strokes follow
+    var sb = $('#tool-snap'); if (sb) sb.onclick = function () { snapshot(); };   // #61
+    $('#tmain').addEventListener('scroll', function () { if (PEN.cv && PEN.strokes.length) penFrame(); }, true); // panes scroll → strokes follow (#61: the base is moved, not redrawn)
     window.addEventListener('resize', function () { if (PEN.cv) penSoon(); if (VW && VW.go && VW.go.drawer) goDrPos(); });
   }
 

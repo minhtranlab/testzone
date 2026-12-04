@@ -12,7 +12,7 @@
 
 var SHEET_ID = '1J4hiHL4qq-lcSlMZtzAwssIYpX36Wgff5NGhAYUZekY';           // "Test Zone – Data" (minhtranipad@gmail.com)
 var FORM_FILES_FOLDER_ID = '1Nd3X_obFvl8Tkw_zweZA4sNp0-ITtLAo';      // Drive: Test Zone › Test Zone - Form Files (private)
-var APP_VERSION = 'v1.19.1 (2026-12-03, faster saves + never lose a save, A−/A+ zoom on the go-over, tap-to-zoom figures)';
+var APP_VERSION = 'v1.19.2 (2026-12-04, iPad pen lag fix + even highlighter + ink follows its paragraph, quicker student profile, Snapshot)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -87,7 +87,14 @@ function memo_(fn) {
   _memo = {};
   try { return fn(); } finally { _memo = null; }
 }
-function memoDrop_(name) { if (_memo) delete _memo[name]; }
+function memoDrop_(name) { if (!_memo) return; delete _memo[name]; Object.keys(_memo).forEach(function (k) { if (k.indexOf(name + ':') === 0) delete _memo[k]; }); }
+/** #61 (MSB path-v2 rule) a lookup built from a tab, worked out once per call (a copy each time; dropped with the tab). */
+function memoFn_(tab, key, fn) {
+  if (!_memo) return fn();
+  var k = tab + ':' + key;
+  if (!(k in _memo)) { var v = fn(); _memo[k] = JSON.stringify(v === undefined ? null : v); }
+  return JSON.parse(_memo[k]);
+}
 
 /** Read a whole tab → {sh, headers, idx (name→0-based col), rows: [{_row, col: value…}]} */
 function readTable_(name) {
@@ -210,7 +217,8 @@ function rewriteTable_(name, keep, newObjs) {
   }
 }
 
-function getSettings_() {
+function getSettings_() { return memoFn_('Settings', 'all', getSettingsRun_); }   // #61 once per call
+function getSettingsRun_() {
   var defaults = {
     app_name: 'Test Zone', fast_ratio: 0.5, slow_ratio: 1.5, guess_window_sec: 60, guess_min_time_sec: 15,
     weak_accuracy: 0.6, min_questions_for_verdict: 2, autosave_sec: 60, five_min_warning_sec: 300,
@@ -407,7 +415,8 @@ function sheetKeys_(formId) {
  *  Does not parse the form's data file. */
 /** noDrive = true: the profile from the code registry even when the form file cannot be read here (the Report tab's
  *  simple trigger has no Drive rights — B1, #21). Otherwise null when the form has no data file (= not available). */
-function profileFor_(formId, noDrive) {
+function profileFor_(formId, noDrive) { return memoFn_('Forms', 'profile:' + formId + ':' + (noDrive ? 1 : 0), function () { return profileForRun_(formId, noDrive); }); }   // #61 once per call
+function profileForRun_(formId, noDrive) {
   var e = noDrive ? formRegistry_()[formId] : regEntry_(formId);
   if (!e || !e.profile) return null;
   var p = JSON.parse(JSON.stringify(e.profile));
@@ -1207,7 +1216,8 @@ function keyShow_(q) {
 }
 
 /** Tags: Questions tab (Minh may confirm/edit there) over the data file. */
-function tagMap_(formId) {
+function tagMap_(formId) { return memoFn_('Questions', 'tag:' + formId, function () { return tagMapRun_(formId); }); }   // #61 once per call
+function tagMapRun_(formId) {
   var fd = formData_(formId);
   var map = {};
   // no form file (Drive not readable here, e.g. the Report tab's simple trigger): the Questions tab has every tag (B1, #21)

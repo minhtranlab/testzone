@@ -10,6 +10,8 @@ const SHOTS = process.env.SHOTS || require('./paths').WORK + '/shots';
 fs.mkdirSync(SHOTS, { recursive: true });
 
 async function routes(ctx) {
+  // #61 Snapshot: html2canvas 1.4.1 from jsdelivr (loaded on first use) → the npm copy
+  await ctx.route('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', r => r.fulfill({ path: path.join(__dirname, 'node_modules/html2canvas/dist/html2canvas.min.js'), contentType: 'application/javascript' }));
   await ctx.route('https://cdn.jsdelivr.net/npm/mathjax@3.2.2/**', r => {
     const rel = new URL(r.request().url()).pathname.replace('/npm/mathjax@3.2.2/', '');
     const f = path.join(MJ, rel);
