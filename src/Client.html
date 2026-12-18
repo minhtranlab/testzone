@@ -82,7 +82,7 @@
     $('#tool-fs').classList.toggle('hidden', !(inTest && fsEnabled() && !A.view && igOn())); // #44: Full screen (not forced)
     igGuard();
     $('#btn-dir').classList.toggle('hidden', !inTest);
-    $('#timer').style.visibility = id === 'v-break' ? 'hidden' : ''; // no test clock on the break screen
+    $('#timer').style.visibility = id === 'v-break' || id === 'v-upload' ? 'hidden' : ''; // no test clock on the break screen (nor on the photo upload, #64)
     if (!inTest) { closePops(); hideCalc(true); $('#ref-panel').classList.remove('on'); }
     if (!inQ) hideHlToolbar();
   }
@@ -172,14 +172,22 @@
         if (pick.length) sec.appendChild(pickupBlock(pick));
         box.appendChild(sec);
       }
-      box.appendChild(el('h2', { class: 'hz-h2' }, 'All tests'));
-      var tiles = el('div', { class: 'hz-tiles' });
+      // #64 tiles grouped by subject (SAT first, then the AP subjects A–Z); one subject → "All tests" as before
+      var groups = {}, order = [];
       r.forms.forEach(function (f) {
         var isHero = r.hero && f.form_id === r.hero.form_id && (f.scope || 'full') === r.hero.scope && !!f.assigned === (r.hero.kind === 'assignment');
         if (f.assigned && isHero) { formInfo(f); return; } // the assignment is the big block above
-        tiles.appendChild(formCard(f));
+        var g = String(f.subject || f.exam || 'Tests');
+        if (!groups[g]) { groups[g] = []; order.push(g); }
+        groups[g].push(f);
       });
-      box.appendChild(tiles);
+      order.sort(function (a, b) { var sa = /^SAT/.test(a) ? 0 : 1, sb = /^SAT/.test(b) ? 0 : 1; return sa - sb || a.localeCompare(b); });
+      order.forEach(function (g) {
+        box.appendChild(el('h2', { class: 'hz-h2' }, order.length > 1 ? esc(g) : 'All tests'));
+        var tiles = el('div', { class: 'hz-tiles', 'data-subject': g });
+        groups[g].forEach(function (f) { tiles.appendChild(formCard(f)); });
+        box.appendChild(tiles);
+      });
       if (r.past && r.past.length) { box.appendChild(el('h2', { class: 'hz-h2' }, 'Past assignments')); box.appendChild(pastList(r.past)); }
     }).catch(function (e) { $('#home-list').innerHTML = '<div class="empty">Could not load your tests: ' + esc(errMsg(e)) + ' <br><br><button class="btn-outline" onclick="location.reload()">Reload</button></div>'; });
   }
@@ -235,7 +243,7 @@
   function hmin(m) { m = Math.round(m); var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; }
   /** Lines "Section 1, Module 1: …: 27 questions · 32 min · no calculator" (+ break) — shown on the start screen only (#24 A). */
   function partLines(parts, breakMin) {
-    var l = parts.map(function (p) { return esc(p.title || ('Part ' + p.part)) + ': ' + p.n + (p.n === 1 ? ' question · ' : ' questions · ') + p.minutes + ' min · ' + (p.calculator ? 'calculator' : 'no calculator'); });
+    var l = parts.map(function (p) { return esc(p.title || ('Part ' + p.part)) + ': ' + p.n + (p.n === 1 ? ' question · ' : ' questions · ') + p.minutes + ' min · ' + (p.calculator ? 'calculator' : 'no calculator') + (p.kind === 'frq' ? ' · written on paper' : ''); });
     if (breakMin) l.push(breakMin + '-minute break between sections');
     return l.join('<br>');
   }
@@ -250,7 +258,9 @@
     var c = el('div', { class: 'form-card' });
     var total = formInfo(f), scope = f.scope || 'full';
     c.innerHTML = '<div class="fc-head"><h2>' + esc(cardTitle(f.exam, f.title)) + '</h2><span class="fc-time">' + hmin(total) + '</span></div>' +
-      (f.assigned ? '<div class="fc-assigned">Assigned by your teacher</div>' : '');
+      (f.assigned ? '<div class="fc-assigned">Assigned by your teacher</div>' : '') +
+      (f.key_status === 'unofficial' ? '<div class="fc-unoff" title="The questions are official; the answer key was made by our team.">Unofficial answer key</div>' : '') +   // #64
+      (f.unit_test ? '<div class="fc-unit">Unit test · % and points</div>' : '');
     if (f.assigned) { c.classList.add('assigned'); c.dataset.scope = scope; }
     var open = f.attempts.filter(function (a) { return a.status === 'in_progress' || a.status === 'paused'; }).pop();
     var done = f.attempts.filter(function (a) { return a.status === 'completed' || a.status === 'timeout'; });
@@ -392,6 +402,7 @@
           if (A.st.phase === 'review') showReview(true); else goTo(pst().cur || 0, true);
         }).catch(loadTrouble);
         break;
+      case 'upload': renderUploadTest(); break;                            // #64 photos of the written answers, then Submit
       case 'transition':
         if (isResume) { A.st.phase = 'directions'; persist(); renderDirections(); } // "Continue Part B" → Part B directions (Begin)
         else renderTransition();
@@ -620,6 +631,7 @@
     var ci = (A.cardInfo || {})[A.st.form_id + '|' + ((A.test && A.test.session && A.test.session.scope) || 'full')], firstPart = A.st.seq_parts.indexOf(d.part) === 0 && !Object.keys(A.st.part_starts || {}).length;
     var overview = ci && firstPart ? '<div class="test-overview"><div class="to-h"><b>' + esc(ci.title) + '</b><span class="fc-time">' + esc(ci.total) + '</span></div>' + ci.lines + '</div>' : '';
     $('#v-directions').innerHTML = '<div class="page dir-page">' + overview + '<h1>' + esc(d.title || 'Part ' + d.part) + '</h1>' +
+      (d.kind === 'frq' ? '<div class="frq-paper"><b>Free response on paper.</b> Read each question here and write your answers on paper. At the end of the test you take photos of your pages and upload them.</div>' : '') +
       '<div class="part-facts"><div><b>' + n + '</b>questions</div><div><b>' + fmt(d.time_limit_sec * 1000) + '</b>time</div><div><b>' + (d.calculator ? 'Yes' : 'No') + '</b>calculator</div></div>' +
       '<div class="dir-text">' + (d.directions_html || '') + '</div>' +
       '<p class="lead">The timer starts when you click <b>Begin</b>. Once you leave this ' + word() + ' you cannot come back to it.</p>' +
@@ -769,7 +781,345 @@
     '<tr><td>\\(\\tfrac{7}{9}\\)</td><td>7/9<br>.7777<br>.7778<br>0.777<br>0.778</td><td>0.77<br>.78<br>0.78</td></tr>' +
     '<tr><td>\\(-\\tfrac{2}{7}\\)</td><td>-2/7<br>-.2857<br>-0.285<br>-0.286</td><td>-.28<br>-0.29</td></tr></table>';
 
+  /* ================= #64 v1.20 AP free response: the FRQ booklet, "Upload your answers", scoring screen =================
+     Test: an FRQ question shows its prompt (stem, figures / booklet pages, parts (a)(b)…) and a "write on paper" note; no answer
+     box. After the last part (also when its time runs out) the student uploads photos per question (camera or files, several
+     pages, reorder, retake, remove) — untimed, then Submit. Photos are shrunk on the device (≤ 2000 px JPEG), kept in this
+     browser (IndexedDB) until the server has them, sent one at a time with quiet retries (a resent photo is stored once).
+     Viewing (teacher go-over / student review): the photos on the left, the prompts with the scoring guideline, point boxes
+     and notes on the right (teacher); points + notes (+ guideline after release) for the student. Pen, A− / A+, Snapshot and
+     tap-to-zoom work as on every go-over question. */
+  function frqNo(q) { return q.orig_no || q.display_no; }
+  function frqPartsHtml(q) {
+    var view = !!A.view, T = view && A.view.teacher;
+    return '<ol class="frq-parts">' + (q.frq_parts || []).map(function (p) {
+      var sc = '';
+      if (view) {
+        var max = Number(p.max_points) || 0, got = p.points === null || p.points === undefined ? null : p.points;
+        sc = '<div class="frq-sc" data-part="' + esc(p.label) + '">' +
+          (p.scoring_html ? '<div class="frq-guide-h">Scoring guideline · ' + max + (max === 1 ? ' point' : ' points') + '</div><div class="frq-guide">' + p.scoring_html + '</div>' : '') +
+          (T ? '<div class="frq-in"><label>Points <input type="number" class="frq-pts" min="0" max="' + max + '" step="1" inputmode="numeric" value="' + (got === null ? '' : got) + '" aria-label="Points for (' + esc(p.label) + ')"> / ' + max + '</label>' +
+               '<textarea class="frq-note" rows="2" placeholder="Note for the student (optional)" aria-label="Note for (' + esc(p.label) + ')">' + esc(p.note || '') + '</textarea></div>'
+             : '<div class="frq-got">' + (got === null ? '<span class="muted">Not scored yet</span>' : 'Points: <b>' + got + ' / ' + max + '</b>') + '</div>' +
+               (p.note ? '<div class="frq-tn"><b>Teacher:</b> ' + esc(p.note) + '</div>' : '')) + '</div>';
+      }
+      return '<li class="frq-p" data-part="' + esc(p.label) + '"><div class="frq-pr"><b class="frq-l">(' + esc(p.label) + ')</b> <span class="frq-pt">' + (p.prompt_html || '') + '</span></div>' + sc + '</li>';
+    }).join('') + '</ol>';
+  }
+  function frqBox(q, i, d) {
+    var view = !!A.view, T = view && A.view.teacher;
+    var box = el('div', { class: 'q frq' + (view ? ' split frq-view' : ''), 'data-qid': q.qid, 'data-i': i });
+    var head = '<div class="q-head"><div class="q-num">' + frqNo(q) + '</div>' +
+      '<button type="button" class="q-mark"><svg width="16" height="20" viewBox="0 0 16 20"><path d="M2 1.5h12v17l-6-4.2-6 4.2z"/></svg><span>Mark for Review</span></button></div>';
+    var before = (q.figures || []).filter(function (f) { return f.position !== 'after_stem'; }).map(figHtml).join('');
+    var after = (q.figures || []).filter(function (f) { return f.position === 'after_stem'; }).map(figHtml).join('');
+    var pages = (q.pages || []).map(function (f) { return '<div class="q-fig frq-page"><img src="' + f.src + '" alt="' + esc(f.alt || 'page') + '"' + (f.width ? ' style="width:' + Number(f.width) + 'px"' : '') + '></div>'; }).join('');
+    var body = '<div class="q-text">' + pages + before + '<div class="stem">' + (q.stem_html || '') + '</div>' + after + '</div>' + frqPartsHtml(q);
+    if (!view) {
+      box.innerHTML = head + body + '<div class="frq-paper"><b>Write your answer on paper.</b> Label every part, for example <b>' + frqNo(q) + '(a)</b>. ' +
+        'At the end of the test you take photos of your pages and upload them here.</div>';
+    } else {
+      var ph = (q.photos || []).length ? q.photos.map(function (id, k) { return '<figure class="frq-ph" data-pid="' + esc(id) + '"><figcaption>Page ' + (k + 1) + '</figcaption><img alt="Page ' + (k + 1) + ' of ' + esc(q.code || '') + '"></figure>'; }).join('')
+        : '<p class="frq-none">No photos were uploaded for this question.</p>';
+      var foot = T ? '<div class="frq-save-row"><label>Scored by <input class="frq-by" maxlength="40" value="' + esc(frqBy()) + '"></label><button type="button" class="btn-blue frq-save">Save scores</button>' +
+                     '<span class="frq-st">' + (q.scored_by ? 'Scored by ' + esc(q.scored_by) + ' · ' + esc(q.scored_at || '') : 'Not scored yet') + '</span></div>' : '';
+      box.innerHTML = '<div class="q-pass frq-photos"><div class="frq-ph-h">' + (T ? 'Student\'s' : 'Your') + ' work · ' + esc(q.code || '') + '</div>' + ph + '</div><div class="q-divider"></div><div class="q-side">' + head + body + foot + '</div>';
+      bindDivider(box);
+      frqLoadPhotos(box);
+      var sb = $('.frq-save', box); if (sb) sb.onclick = function () { frqSave(q, box, sb); };
+    }
+    $('.q-mark', box).onclick = function () { toggleMark(q.qid); };
+    return box;
+  }
+  function frqBy() { try { return localStorage.getItem('tz_frq_by') || ''; } catch (e) { return ''; } }
+  var PHC = {};                                                        // photo id → data URL (this page only)
+  function frqLoadPhotos(box) {
+    var figs = $$('.frq-ph', box), T = A.view && A.view.teacher, sid = A.view && A.view.sid;
+    (function next(k) {
+      if (k >= figs.length) return;
+      var f = figs[k], id = f.getAttribute('data-pid'), img = $('img', f);
+      if (PHC[id]) { img.src = PHC[id]; next(k + 1); return; }
+      call(T ? 'teacherFrqPhoto' : 'frqPhoto', A.code, sid, id).then(function (r) { PHC[id] = r.data; img.src = r.data; next(k + 1); })
+        .catch(function () { f.classList.add('err'); $('figcaption', f).textContent += ' · could not load'; next(k + 1); });
+    })(0);
+  }
+  function frqSave(q, box, btn) {
+    var by = String($('.frq-by', box).value || '').trim(), parts = [], bad = '';
+    try { localStorage.setItem('tz_frq_by', by); } catch (e) {}
+    $$('.frq-sc', box).forEach(function (s) {
+      var lab = s.getAttribute('data-part'), inp = $('.frq-pts', s), v = String(inp.value).trim(), max = Number(inp.getAttribute('max'));
+      if (v !== '' && (!/^\d+$/.test(v) || Number(v) > max)) bad = bad || '(' + lab + ') takes 0–' + max + ' points.';
+      parts.push({ part: lab, points: v === '' ? '' : Number(v), note: $('.frq-note', s).value });
+    });
+    if (bad) { toast(bad, 3500); return; }
+    btn.disabled = true; var st = $('.frq-st', box); st.textContent = 'Saving…';
+    call('teacherFrqScore', A.code, A.view.sid, { qid: q.qid, by: by, parts: parts }).then(function (r) {
+      btn.disabled = false;
+      if (!r.ok) { st.textContent = r.msg; toast(r.msg, 3500); return; }
+      parts.forEach(function (p) { var x = (q.frq_parts || []).filter(function (y) { return y.label === p.part; })[0]; if (x) { x.points = p.points === '' ? null : p.points; x.note = p.note; } });
+      q.scored_by = by || 'Teacher'; q.scored_at = 'just now';
+      var f = r.ap && (r.ap.frq || []).filter(function (x) { return x.qid === q.qid; })[0];
+      st.textContent = 'Saved ✓ · ' + (f && f.points !== null ? f.points + ' / ' + f.max + ' points' : '') + (r.ap && r.ap.score ? ' · AP score ' + r.ap.score : '');
+      if (VW && VW.go) { VW.go.tagged = true; goBar(q); }
+    }).catch(function (e) { btn.disabled = false; st.textContent = 'Not saved — ' + errMsg(e); toast(errMsg(e), 3500); });
+  }
+  function frqPts(q) {
+    var ps = q.frq_parts || [], any = ps.some(function (p) { return p.points !== null && p.points !== undefined; });
+    return { got: any ? ps.reduce(function (a, p) { return a + (Number(p.points) || 0); }, 0) : null, max: ps.reduce(function (a, p) { return a + (Number(p.max_points) || 0); }, 0) };
+  }
+  function frqBarHtml(q) {
+    var p = frqPts(q);
+    return '<span class="go-key">' + esc(q.code || '') + ': ' + (p.got === null ? 'not scored yet' : '<b>' + p.got + ' / ' + p.max + '</b> points') + '</span>' +
+      (q.scored_by ? '<span class="muted">Scored by ' + esc(q.scored_by) + (q.scored_at ? ' · ' + esc(q.scored_at) : '') + '</span>' : '');
+  }
+
+  /* ---------- photos kept on this device until the server has them (IndexedDB; memory if not available) ---------- */
+  var UPDB = { db: null, mem: {}, open: function () {
+      if (UPDB.p) return UPDB.p;
+      UPDB.p = new Promise(function (res) {
+        try { var r = indexedDB.open('tz_frq', 1); r.onupgradeneeded = function () { r.result.createObjectStore('p', { keyPath: 'id' }); };
+              r.onsuccess = function () { UPDB.db = r.result; res(); }; r.onerror = function () { res(); }; } catch (e) { res(); }
+      });
+      return UPDB.p;
+    },
+    tx: function (mode, fn) { return UPDB.open().then(function () {
+      if (!UPDB.db) return fn(null);
+      return new Promise(function (res) { var t = UPDB.db.transaction('p', mode), st = t.objectStore('p'), out = fn(st); t.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); }; t.onerror = function () { res(null); }; });
+    }); },
+    put: function (o) { UPDB.mem[o.id] = o; return UPDB.tx('readwrite', function (st) { if (st) st.put(o); }); },
+    get: function (id) { return UPDB.tx('readonly', function (st) { return st ? st.get(id) : { result: UPDB.mem[id] }; }).then(function (r) { return r || UPDB.mem[id] || null; }); },
+    del: function (id) { delete UPDB.mem[id]; return UPDB.tx('readwrite', function (st) { if (st) st.delete(id); }); }
+  };
+  A.upDb = UPDB;                                                       // tests
+  var UPW = [2000, 5000, 10000, 20000, 30000];
+  var UP = null;
+  function upLsKey(sid) { return 'tz_up_' + sid; }
+  function upSave() { if (!UP) return; var o = { items: {}, removed: UP.removed, dirty: UP.dirty }; Object.keys(UP.items).forEach(function (q) { o.items[q] = UP.items[q].map(function (p) { return { id: p.id, st: p.st === 'sending' ? 'wait' : p.st }; }); }); LS.set(upLsKey(UP.sid), o); }
+  function upPending() { if (!UP) return 0; var n = 0; Object.keys(UP.items).forEach(function (q) { UP.items[q].forEach(function (p) { if (p.st !== 'up') n++; }); }); return n; }
+  A.upState = function () { return UP ? { pending: upPending(), items: JSON.parse(JSON.stringify(UP.items, function (k, v) { return k === 'thumb' ? undefined : v; })), can: UP.can } : null; };
+  function frqTestList() {
+    var out = [];
+    A.st.seq_parts.forEach(function (p) { if ((A.parts[p] || {}).kind === 'frq') qlist(p).forEach(function (q) { out.push({ qid: q.qid, code: 'Question ' + frqNo(q) }); }); });
+    return out;
+  }
+  /** The last part has ended: the test's FRQ photos first (if it has free response), then Submit. */
+  function finishTest() {
+    if (frqTestList().length && !A.st.uploaded) {
+      A.st.phase = 'upload'; log('upload_open', null, null); persist(); autosave(); renderUploadTest(); return;
+    }
+    doSubmit();
+  }
+  function renderUploadTest() {
+    view('v-upload'); $('#tb-title').textContent = 'Upload your answers'; $('#btn-hide').style.visibility = 'hidden';
+    upOpen($('#v-upload'), A.st.session_id, frqTestList(), 'test');
+  }
+  /** Result page → "Add or change photos" (after submitting, until the teacher scores). */
+  function upOpenAfter(res) {
+    var list = (res.ap.frq || []).map(function (x) { return { qid: x.qid, code: x.code }; });
+    show('scr-result'); $('#result-body').innerHTML = brandBar('up-back', 'Back to result') + '<div class="page" id="up-after"></div>';
+    $('#up-back').onclick = function () { openResult(res.session_id); };
+    upOpen($('#up-after'), res.session_id, list, 'after');
+  }
+  function upOpen(box, sid, list, mode) {
+    var keep = UP && UP.sid === sid ? UP : null, ls = LS.get(upLsKey(sid)) || {};
+    UP = { sid: sid, list: list, mode: mode, box: box, items: {}, removed: (keep && keep.removed) || ls.removed || [], dirty: (keep && keep.dirty) || ls.dirty || {},
+           busy: keep ? keep.busy : false, fails: 0, can: true, thumbs: keep ? keep.thumbs : {} };
+    list.forEach(function (x) { UP.items[x.qid] = keep && keep.items[x.qid] ? keep.items[x.qid] : ((ls.items || {})[x.qid] || []).map(function (p) { return { id: p.id, qid: x.qid, st: p.st }; }); });
+    upRender();
+    call('frqPhotos', A.code, sid).then(function (r) {
+      if (!UP || UP.sid !== sid) return;
+      UP.can = r.can_edit !== false;
+      list.forEach(function (x) {
+        var srv = r.photos.filter(function (p) { return p.qid === x.qid; }).sort(function (a, b) { return a.ord - b.ord; }).map(function (p) { return p.photo_id; });
+        var loc = UP.items[x.qid], have = {};
+        loc.forEach(function (p) { have[p.id] = p; });
+        var out = [];
+        if (UP.dirty[x.qid]) out = loc.filter(function (p) { return p.st !== 'up' || srv.indexOf(p.id) >= 0; });   // the order chosen here wins until it is sent
+        else { srv.forEach(function (id) { var p = have[id] || { id: id, qid: x.qid }; p.st = 'up'; out.push(p); }); loc.forEach(function (p) { if (p.st !== 'up' && srv.indexOf(p.id) < 0) out.push(p); }); }
+        out.forEach(function (p) { if (srv.indexOf(p.id) >= 0) p.st = 'up'; });
+        UP.items[x.qid] = out.filter(function (p) { return UP.removed.indexOf(p.id) < 0 || p.st !== 'up' ? UP.removed.indexOf(p.id) < 0 : false; });
+      });
+      upSave(); upRender(); upPump();
+    }).catch(function () { upRender(); upPump(); });
+  }
+  function upRender() {
+    if (!UP) return;
+    var after = UP.mode === 'after', n = upPending();
+    var h = '<div class="page up-page"><h1>Upload your answers</h1>' +
+      '<p class="lead">Take a clear photo of every page you wrote, question by question, in order. Hold the camera straight above the page, in good light. ' +
+      'Photos upload one by one; you can keep adding while they upload.</p>' + (UP.can ? '' : '<div class="res-box warn">Your teacher has started scoring. Photos can no longer be changed.</div>');
+    UP.list.forEach(function (x) {
+      var items = UP.items[x.qid] || [];
+      h += '<section class="up-q" data-qid="' + esc(x.qid) + '"><h2><span>' + esc(x.code) + '</span><span class="up-n">' + (items.length ? items.length + (items.length === 1 ? ' photo' : ' photos') : 'no photos yet') + '</span></h2><div class="up-list">' +
+        items.map(function (p, k) {
+          var st = p.st === 'up' ? '<span class="up-ok">✓ Uploaded</span>' : p.st === 'sending' ? '<span class="up-go">Uploading…</span>' : '<span class="up-wait">' + (UP.fails ? 'Waiting to upload (connection)' : 'Waiting…') + '</span>';
+          return '<figure class="up-ph" data-id="' + esc(p.id) + '"><img alt="Page ' + (k + 1) + '"' + (UP.thumbs[p.id] ? ' src="' + UP.thumbs[p.id] + '"' : '') + '><figcaption><b>Page ' + (k + 1) + '</b> ' + st + '</figcaption>' +
+            (UP.can ? '<div class="up-btns"><button type="button" class="btn-plain up-l" aria-label="Move page ' + (k + 1) + ' earlier"' + (k ? '' : ' disabled') + '>◀</button>' +
+              '<button type="button" class="btn-plain up-r" aria-label="Move page ' + (k + 1) + ' later"' + (k < items.length - 1 ? '' : ' disabled') + '>▶</button>' +
+              '<button type="button" class="btn-plain up-re">Retake</button><button type="button" class="btn-plain up-rm">Remove</button></div>' : '') + '</figure>';
+        }).join('') + '</div>' +
+        (UP.can ? '<div class="up-add"><label class="btn-blue up-cam">Take photo<input type="file" accept="image/*" capture="environment" hidden></label>' +
+          '<label class="btn-outline up-files">Choose photos<input type="file" accept="image/*" multiple hidden></label></div>' : '') + '</section>';
+    });
+    h += '<div class="up-foot"><span id="up-status">' + (n && UP.nodrive ? 'Photo upload is not switched on yet. Your photos are kept on this device — you can submit now and upload them later from your result page.' :
+      n ? 'Uploading ' + n + (n === 1 ? ' photo' : ' photos') + '… keep this page open.' : 'All photos are uploaded.') + '</span>' +
+      '<button type="button" class="btn-blue" id="up-submit"' + (n && !UP.nodrive ? ' disabled' : '') + '>' + (after ? 'Done' : 'Submit test') + '</button></div></div>';
+    UP.box.innerHTML = h;
+    $$('.up-q', UP.box).forEach(function (sec) {
+      var qid = sec.getAttribute('data-qid');
+      $$('input[type=file]', sec).forEach(function (inp) { inp.onchange = function () { upAdd(qid, inp.files, UP.insertAt && UP.insertAt.qid === qid ? UP.insertAt.k : null); UP.insertAt = null; inp.value = ''; }; });
+      $$('.up-ph', sec).forEach(function (f, k) {
+        var id = f.getAttribute('data-id'), img = $('img', f);
+        if (!img.getAttribute('src')) upThumb(id, img);
+        var b = function (c, fn) { var x = $(c, f); if (x) x.onclick = fn; };
+        b('.up-l', function () { upMove(qid, k, -1); }); b('.up-r', function () { upMove(qid, k, 1); });
+        b('.up-rm', function () { upRemove(qid, id); });
+        b('.up-re', function () { UP.insertAt = { qid: qid, k: k }; upRemove(qid, id, true); var cam = $('.up-q[data-qid="' + qid + '"] .up-cam input', UP.box); if (cam) cam.click(); });
+      });
+    });
+    $('#up-submit').onclick = upDone;
+  }
+  function upThumb(id, img) {
+    if (UP.thumbs[id]) { img.src = UP.thumbs[id]; return; }
+    UPDB.get(id).then(function (o) {
+      if (o && o.thumb) { UP.thumbs[id] = o.thumb; img.src = o.thumb; return; }
+      if (PHC[id]) { img.src = PHC[id]; return; }
+      call('frqPhoto', A.code, UP.sid, id).then(function (r) { PHC[id] = r.data; img.src = r.data; }).catch(function () {});
+    });
+  }
+  /** Picture → JPEG data URL, longest side ≤ max px. */
+  function upShrink(file, max, qual) {
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        var s = Math.min(1, max / Math.max(im.naturalWidth || 1, im.naturalHeight || 1)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.naturalWidth * s)); c.height = Math.max(1, Math.round(im.naturalHeight * s));
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', qual));
+      };
+      im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('not a picture')); };
+      im.src = u;
+    });
+  }
+  function upAdd(qid, files, at) {
+    files = Array.prototype.slice.call(files || []);
+    if (!files.length || !UP) return;
+    var sid = UP.sid;
+    (function one(k, pos) {
+      if (k >= files.length || !UP || UP.sid !== sid) { upSave(); upRender(); upPump(); return; }
+      Promise.all([upShrink(files[k], 2000, 0.82), upShrink(files[k], 360, 0.7)]).then(function (x) {
+        var id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        return UPDB.put({ id: id, sid: sid, qid: qid, data: x[0], thumb: x[1], mime: 'image/jpeg' }).then(function () {
+          UP.thumbs[id] = x[1];
+          var list = UP.items[qid], p = { id: id, qid: qid, st: 'wait' };
+          if (pos === null || pos === undefined || pos > list.length) list.push(p); else { list.splice(pos, 0, p); UP.dirty[qid] = 1; }
+          upSave(); upRender(); upPump();
+          one(k + 1, pos === null || pos === undefined ? null : pos + 1);
+        });
+      }).catch(function () { toast('This file is not a picture.', 3000); one(k + 1, pos); });
+    })(0, at);
+  }
+  function upMove(qid, k, d) {
+    var l = UP.items[qid], j = k + d; if (j < 0 || j >= l.length) return;
+    var t = l[k]; l[k] = l[j]; l[j] = t; UP.dirty[qid] = 1; upSave(); upRender(); upSync(qid);
+  }
+  function upRemove(qid, id, quiet) {
+    var l = UP.items[qid], p = l.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    UP.items[qid] = l.filter(function (x) { return x.id !== id; });
+    if (p.st === 'up') { UP.removed.push(id); UP.dirty[qid] = 1; } else UPDB.del(id);
+    upSave(); if (!quiet) upRender(); upSync(qid);
+  }
+  /** Order / removals of one question → server, once none of its photos is still on its way. */
+  function upSync(qid) {
+    if (!UP || !UP.dirty[qid] || UP.items[qid].some(function (p) { return p.st !== 'up'; })) return;
+    var sid = UP.sid, order = UP.items[qid].map(function (p) { return p.id; }), rm = UP.removed.slice();
+    call('frqPhotoEdit', A.code, sid, { qid: qid, order: order, remove: rm }).then(function (r) {
+      if (!UP || UP.sid !== sid) return;
+      if (r && r.ok) { delete UP.dirty[qid]; UP.removed = UP.removed.filter(function (x) { return rm.indexOf(x) < 0; }); upSave(); }
+      else if (r && r.locked) { UP.can = false; upRender(); }
+    }).catch(function () { setTimeout(function () { upSync(qid); }, 5000); });
+  }
+  function upPump() {
+    if (!UP || UP.busy) return;
+    var sid = UP.sid, p = null, pos = 0;
+    UP.list.some(function (x) { return UP.items[x.qid].some(function (y, k) { if (y.st !== 'up') { p = y; pos = k; return true; } return false; }); });
+    if (!p) { UP.list.forEach(function (x) { upSync(x.qid); }); return; }
+    if (!UP.can) return;
+    UP.busy = true; p.st = 'sending'; upRender();
+    UPDB.get(p.id).then(function (o) {
+      if (!o || !o.data) { UP.items[p.qid] = UP.items[p.qid].filter(function (y) { return y !== p; }); throw { gone: true }; }
+      return call('frqUploadPhoto', A.code, sid, { qid: p.qid, photo_id: p.id, data: o.data, mime: o.mime || 'image/jpeg', ord: pos + 1 });
+    }).then(function (r) {
+      if (!UP || UP.sid !== sid) return;
+      UP.busy = false;
+      if (r && r.ok) { p.st = 'up'; UP.fails = 0; UPDB.get(p.id).then(function (o) { if (o) UPDB.put({ id: o.id, sid: o.sid, qid: o.qid, thumb: o.thumb, mime: o.mime }); }); }
+      else if (r && r.locked) { UP.can = false; p.st = 'wait'; toast(r.msg, 4000); }
+      else if (r && r.nodrive) { UP.nodrive = true; p.st = 'wait'; upSave(); upRender(); return; }   // kept on the device; Submit allowed
+      else { p.st = 'wait'; toast((r && r.msg) || 'This photo could not be uploaded.', 3500); }
+      upSave(); upRender(); upPump();
+    }).catch(function (e) {
+      if (!UP || UP.sid !== sid) return;
+      UP.busy = false;
+      if (e && e.gone) { upSave(); upRender(); upPump(); return; }
+      var m = (e && e.message) || '';
+      if (/SESSION:/.test(m)) { p.st = 'wait'; UP.fails = 0; toast(errMsg(e), 4000); upSave(); upRender(); return; }   // the server said no: wait for the student
+      p.st = 'wait'; UP.fails++; upSave(); upRender();
+      setTimeout(upPump, UPW[Math.min(UPW.length - 1, UP.fails - 1)]);
+    });
+  }
+  function upDone() {
+    if (!UP || (upPending() && !UP.nodrive)) return;
+    if (UP.mode === 'after') { var sid = UP.sid; openResult(sid); return; }
+    var empty = UP.list.filter(function (x) { return !(UP.items[x.qid] || []).length; });
+    var go = function () { A.st.uploaded = true; log('upload_done', null, UP.list.map(function (x) { return (UP.items[x.qid] || []).length; }).join(',')); persist(); doSubmit(); };
+    if (!empty.length) { go(); return; }
+    modal('Submit without photos?', 'No photos for ' + empty.map(function (x) { return esc(x.code); }).join(', ') + '. Your teacher can only score what you upload.',
+      [{ label: 'Add photos', value: false, cls: 'btn-outline' }, { label: 'Submit anyway', value: true }]).then(function (ok) { if (ok) go(); });
+  }
+
+  /* ---------- result page: AP score block ---------- */
+  function apScoreHtml(res) {
+    var a = res.ap, T = !!res.teacher, h = '<div class="res-score ap-score">';
+    if (a.key_status === 'unofficial') h += '<div class="ap-unoff">Unofficial answer key</div>';
+    if (a.whole && !a.unit_test) {
+      h += '<div class="ap-big"><div class="est-lbl">AP score' + (T && a.scoring_status === 'estimate' ? ' (estimated conversion)' : '') + '</div>' +
+        (a.score ? '<div class="ap-5">' + a.score + '</div>' : '<div class="ap-wait">' + (a.has_frq ? (T ? 'Score the free response to get the AP score' : 'Your teacher is scoring the free response') : '—') + '</div>') +
+        (a.composite !== undefined && (a.all_scored || T) ? '<div class="sec-raw">Composite <b>' + a.composite + '</b> of ' + a.composite_max + '</div>' : '') +
+        (a.ab ? '<div class="sec-raw">AB subscore' + (a.ab.score ? ': <b>' + a.ab.score + '</b>' : '') + ' · composite ' + a.ab.composite + '</div>' : '') + '</div>';
+    } else if (a.points) {
+      h += '<div class="ap-big"><div class="est-lbl">' + (a.unit_test ? 'Unit test' : 'Score') + '</div><div class="ap-5 pct">' + a.points.pct + '%</div>' +
+        '<div class="sec-raw"><b>' + a.points.got + ' / ' + a.points.of + '</b> points' + (a.points.frq_waiting ? ' · free response not scored yet' : '') + '</div></div>';
+    }
+    h += '<div class="sec-cards"><div class="sec-card"><div class="sec-t">Multiple choice</div><div class="sec-raw"><b>' + a.mcq.right + '/' + a.mcq.n + '</b> correct' +
+      (a.whole && !a.unit_test ? ' · weighted ' + a.mcq.weighted : '') + '</div>' + (res.parts && res.parts.length ? '<div class="sec-mods">' + res.parts.map(function (p) { return esc(p.title || 'Part ' + p.part) + ': <b>' + p.right + '/' + p.n + '</b>'; }).join(' · ') + '</div>' : '') +
+      (T ? res.parts.map(function (p) { return p.time ? modTimeHtml(p, 'Part ' + p.part) : ''; }).join('') : '') + '</div>';
+    if (a.has_frq) {
+      h += '<div class="sec-card frq-card"><div class="sec-t">Free response</div><div class="sec-raw"><b>' + a.frq_points + '/' + a.frq_max + '</b> points' + (a.all_scored ? '' : ' so far') + '</div><table class="frq-tab">' +
+        a.frq.map(function (x) {
+          return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + (x.points === null ? '<span class="muted">not scored</span>' : x.points + ' / ' + x.max + (x.scored ? '' : ' <span class="muted">(part)</span>')) + '</td>' +
+            '<td class="muted">' + x.photos + (x.photos === 1 ? ' photo' : ' photos') + '</td><td><button type="button" class="btn-plain frq-open" data-q="' + esc(x.qid) + '">' + (T ? (x.scored ? 'Open' : 'Score') : 'Open') + '</button></td></tr>' +
+            (!T && x.parts.some(function (p) { return p.note; }) ? '<tr class="frq-notes"><td></td><td colspan="3">' + x.parts.filter(function (p) { return p.note; }).map(function (p) { return '<div>(' + esc(p.label) + ') ' + esc(p.note) + '</div>'; }).join('') + '</td></tr>' : '');
+        }).join('') + '</table>' + (a.scored_by ? '<div class="muted frq-by-l">Scored by ' + esc(a.scored_by) + ' · ' + esc(a.scored_at || '') + '</div>' : '') + '</div>';
+    }
+    h += '</div>';
+    if (T && a.has_frq) h += '<label class="frq-rel"><input type="checkbox" id="frq-rel"' + (a.released ? ' checked' : '') + '> Show the scoring guidelines to the student</label>';
+    if (T && a.cuts && a.whole) h += '<p class="est-note muted">Conversion: ' + (a.scoring_status === 'official' ? 'official worksheet' : 'estimate') + (a.scoring_source ? ' — ' + esc(a.scoring_source) : '') +
+      '. 5 ≥ ' + a.cuts['5'] + ' · 4 ≥ ' + a.cuts['4'] + ' · 3 ≥ ' + a.cuts['3'] + ' · 2 ≥ ' + a.cuts['2'] + '.</p>';
+    if (!T && a.has_frq && a.can_edit_photos) h += '<button type="button" class="btn-outline" id="frq-photos">Add or change photos</button>';
+    return h + '</div>';
+  }
+  function apBind(res) {
+    $$('#result-body .frq-open').forEach(function (b) { b.onclick = function () { openReview(res.session_id, !!res.teacher, b.getAttribute('data-q')); }; });
+    var rl = $('#frq-rel'); if (rl) rl.onchange = function () {
+      rl.disabled = true;
+      call('teacherFrqRelease', A.code, res.session_id, rl.checked).then(function () { rl.disabled = false; res.ap.released = rl.checked; VW = null; toast(rl.checked ? 'The student now sees the scoring guidelines.' : 'Scoring guidelines hidden from the student.'); })
+        .catch(function (e) { rl.disabled = false; rl.checked = !rl.checked; toast(errMsg(e)); });
+    };
+    var pb = $('#frq-photos'); if (pb) pb.onclick = function () { upOpenAfter(res); };
+  }
+
   function buildQuestion(q, i, d) {
+    if (q.type === 'frq') return frqBox(q, i, d);                     // #64
     var sprSplit = q.type === 'spr' && d.spr_layout === 'split';
     var split = (d.layout === 'split' && q.passage_html) || sprSplit;
     var box = el('div', { class: 'q' + (split ? ' split' : '') + (sprSplit ? ' spr-split' : ''), 'data-qid': q.qid, 'data-i': i });
@@ -929,7 +1279,7 @@
   function gridHtml(withCurrent) {
     var ps = pst(), cur = pst().cur;
     return qlist().map(function (q, i) {
-      var cls = 'gcell' + (ps.ans[q.qid] ? ' ans' : '') + (ps.mark[q.qid] ? ' mk' : '') + (withCurrent && i === cur ? ' cur' : '');
+      var cls = 'gcell' + (ps.ans[q.qid] || q.type === 'frq' ? ' ans' : '') + (ps.mark[q.qid] ? ' mk' : '') + (withCurrent && i === cur ? ' cur' : '');
       return '<button type="button" class="' + cls + '" data-i="' + i + '"><svg class="pin"><use href="#i-pin"/></svg>' + q.display_no + '<svg class="flag"><use href="#i-flag"/></svg></button>';
     }).join('');
   }
@@ -960,10 +1310,10 @@
     persist();
     view('v-review');
     var d = pdef(), l = qlist(), ps = pst();
-    var unanswered = l.filter(function (q) { return !ps.ans[q.qid]; }).length, marked = l.filter(function (q) { return ps.mark[q.qid]; }).length;
+    var isFrq = d.kind === 'frq', unanswered = l.filter(function (q) { return q.type !== 'frq' && !ps.ans[q.qid]; }).length, marked = l.filter(function (q) { return ps.mark[q.qid]; }).length;
     $('#v-review').innerHTML = '<div class="page"><h1>Check Your Work</h1>' +
       '<p class="lead">You can go back to any question in this ' + word() + ' until time runs out or you click <b>Next</b>. ' +
-      (unanswered ? '<br><b>' + unanswered + '</b> unanswered' : '<br>All questions answered') + (marked ? ' · <b>' + marked + '</b> marked for review' : '') + '.</p>' +
+      (isFrq ? '<br>Free response: you write on paper and upload photos at the end of the test' : unanswered ? '<br><b>' + unanswered + '</b> unanswered' : '<br>All questions answered') + (marked ? ' · <b>' + marked + '</b> marked for review' : '') + '.</p>' +
       '<div class="card"><div class="pop-head" style="border:0;padding-bottom:4px">' + esc(d.title || 'Part ' + d.part) + ' Questions</div>' +
       '<div class="legend">' + legendHtml(false) + '</div><div class="grid" id="rev-grid">' + gridHtml(false) + '</div></div></div>';
     $$('#rev-grid .gcell').forEach(function (b) { b.onclick = function () { goTo(+b.getAttribute('data-i'), true); }; });
@@ -974,9 +1324,9 @@
     if (A.st.phase === 'review') {
       var last = A.st.part_idx >= A.st.seq_parts.length - 1 && !(A.profile.routing || []).some(function (r) { return r.from === curPart(); });
       modal(last ? 'Submit your test?' : 'Move on to the next ' + word() + '?',
-        (last ? 'This is the last part. Your answers will be submitted.' : 'You will not be able to come back to <b>' + esc(pdef().title) + '</b>.') +
+        (last ? (frqTestList().length ? 'This is the last part. Next you upload photos of your written answers, then submit.' : 'This is the last part. Your answers will be submitted.') : 'You will not be able to come back to <b>' + esc(pdef().title) + '</b>.') +
         ' Time left in this part: <b>' + fmt(remainingMs()) + '</b>.',
-        [{ label: 'Cancel', value: false, cls: 'btn-outline' }, { label: last ? 'Submit' : 'Next ' + word(), value: true }]).then(function (ok) { if (ok) endPart('submit'); });
+        [{ label: 'Cancel', value: false, cls: 'btn-outline' }, { label: last ? (frqTestList().length ? 'Upload answers' : 'Submit') : 'Next ' + word(), value: true }]).then(function (ok) { if (ok) endPart('submit'); });
       return;
     }
     var i = pst().cur;
@@ -1007,7 +1357,7 @@
     var rule = (A.profile.routing || []).filter(function (r) { return r.from === p; })[0];
     var go = function () {
       A.ending = false;
-      if (A.st.part_idx >= A.st.seq_parts.length - 1) { doSubmit(); return; }
+      if (A.st.part_idx >= A.st.seq_parts.length - 1) { finishTest(); return; }   // #64 FRQ photos first
       A.st.part_idx++;
       var next = A.st.current_part = A.st.seq_parts[A.st.part_idx];
       var d = A.parts[p] || {}, nd = A.parts[next] || {};
@@ -1340,6 +1690,8 @@
       }).join('') + '</div>';
       if (teacher && e && e.teacher_note) h += '<p class="est-note muted">' + esc(e.teacher_note) + '</p>';
       h += '</div>';
+    } else if (res.ap) {
+      h += apScoreHtml(res);                                              // #64 AP score 1–5 / unit test %
     } else {
       h += '<div class="res-score"><div class="score-total">' + res.total.right + ' / ' + res.total.n + '</div><div class="score-sub">questions correct</div>';
       h += '<div class="res-parts">' + res.parts.map(function (p) { return '<div><b>' + p.right + ' / ' + p.n + '</b>' + esc(p.title || 'Part ' + p.part) + '</div>'; }).join('') + '</div>';
@@ -1399,6 +1751,7 @@
     h += '</div>';
     b.innerHTML = h;
     $('#scr-result').scrollTop = 0;
+    if (res.ap) apBind(res);                                            // #64
     $('#res-home').onclick = teacher ? showTeacher : showHome;
     var RP = A.resProf;                                                 // #59 opened from a profile → back to that profile
     if (teacher && RP && RP.sid === res.session_id) { $('#res-home').textContent = '‹ Back to ' + RP.P.student.name; $('#res-home').onclick = function () { A.prof = RP.P; A.profBack = RP.bk; A.resProf = null; renderProfile(); }; }
@@ -1467,6 +1820,7 @@
   function viewBar(q) {
     if (VW.go) { goBar(q); return; }                                     // #47
     var bar = $('#view-bar'), rq = q, key = VW.keys[q.qid];
+    if (q.type === 'frq') { bar.innerHTML = frqBarHtml(q); return; }   // #64
     if (rq.members) { // #44 class screen: every member's answer + time to answer
       bar.innerHTML = '<span><b>' + esc(rq.code || '') + '</b>' + (rq.skill ? ' · <span class="rv-skill">' + esc(rq.skill) + '</span>' : '') + '</span>' + rq.members.map(function (m) {
         return '<span class="cm">' + esc(m.name) + ': ' + (m.st === 'none' ? '<i class="muted">not taken</i>' : '<b>' + (m.st === 'blank' ? 'blank' : m.a ? esc(m.a) : '—') + '</b> ' +
@@ -1536,7 +1890,7 @@
     if (!all.length) all = d.questions;
     var G = { d: d, sid: sid, cls: cls, all: all, bad: {}, wrong: true, shown: {}, drawer: false, keys: {}, pre: d.answer_keys || {}, who: cls ? '' : (d.student || 'Student') };
     all.forEach(function (q) {
-      G.bad[q.qid] = cls ? (q.members || []).some(function (m) { return m.st === 'wrong' || m.st === 'blank'; }) : (q.status === 'wrong' || q.status === 'blank');
+      G.bad[q.qid] = cls ? (q.members || []).some(function (m) { return m.st === 'wrong' || m.st === 'blank'; }) : (q.status === 'wrong' || q.status === 'blank' || q.status === 'frq'); // #64 FRQ = to score
     });
     G.any = all.some(function (q) { return G.bad[q.qid]; });
     if (!G.any || (qid && G.bad[qid] === false)) G.wrong = false;       // a right question was clicked → all questions
@@ -1599,6 +1953,13 @@
     $('#fb-go').innerHTML = '<button type="button" class="btn-outline" id="go-stu" aria-pressed="' + sh + '">Student\'s answer</button>' +
       (k ? '<span class="go-key">Correct answer: <b>' + esc(k.join(' or ')) + '</b></span>' : '<button type="button" class="btn-blue" id="go-show">Show answer</button>');
     $('#fb-name').textContent = G.cls ? (G.d.student || '') : G.who;
+    if (q.type === 'frq') {                                              // #64 points line instead of answers / key
+      $('#fb-go').innerHTML = frqBarHtml(q); $('#go-strip').innerHTML = ''; goZoomBind();
+      var w0 = $('#go-wrong'); if (w0) w0.onchange = function () { G.wrong = w0.checked; goShow(G, q.qid); };
+      $('#go-det').onclick = function () { goDrawer(!G.drawer); }; goMkBind(G, q);
+      if (G.drawer) { goDrPos(); goDrawerFill(q); }
+      return;
+    }
     var picks = {}, sprv = [];
     if (sh) {
       $('#go-strip').innerHTML = goWho(G, q).map(function (s) {
@@ -2698,7 +3059,7 @@
       if (s.attempts.length) {
         h += '<table class="attempts"><tr><th>Test</th><th>Attempt</th><th>Date</th><th>Score</th><th></th><th></th></tr>' + s.attempts.map(function (a) {
           return '<tr><td>' + esc(a.title) + '</td><td>#' + a.attempt_no + '</td><td>' + esc(a.date) + '</td><td>' + (a.right === null ? '—' : a.right + ' / ' + a.n) + '</td><td>' +
-            (a.reliable === 'No' ? '<span class="tag abandoned">not reliable</span> ' : '') + (a.sittings > 1 ? '<span class="tag paused">' + a.sittings + ' sittings</span>' : '') + '</td><td>' +
+            (a.frq === 'todo' ? '<span class="tag frq-todo">FRQ to score</span> ' : a.ap_score ? '<span class="tag ap5">AP ' + a.ap_score + '</span> ' : '') + (a.key_status === 'unofficial' ? '<span class="tag unoff">Unofficial key</span> ' : '') + (a.reliable === 'No' ? '<span class="tag abandoned">not reliable</span> ' : '') + (a.sittings > 1 ? '<span class="tag paused">' + a.sittings + ' sittings</span>' : '') + '</td><td>' +
             (a.available ? '<button type="button" class="btn-plain t-open" data-sid="' + esc(a.session_id) + '">Open</button>' : '<span class="muted">form not on Drive</span>') + '</td></tr>';
         }).join('') + '</table>';
       }
@@ -2738,12 +3099,20 @@
     call('teacherAssignData', A.code).then(function (r) { A.adata = r; stamp('t:home'); renderAssign(); })
       .catch(function (e) { $('#t-assign').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
   }
+  function asGroups(forms) {
+    var g = {}, order = [];
+    forms.forEach(function (f) { var k = f.exam || 'Other'; if (!g[k]) { g[k] = []; order.push(k); } g[k].push(f); });
+    order.sort(function (a, b) { var sa = /^SAT/.test(a) ? 0 : 1, sb = /^SAT/.test(b) ? 0 : 1; return sa - sb || a.localeCompare(b); });
+    return order.map(function (k) { return { name: k, forms: g[k] }; });
+  }
   function renderAssign() {
     var r = A.adata, F = A.asForm = A.asForm || {};
     var form = r.forms.filter(function (f) { return f.form_id === F.form_id; })[0];
     var h = '<div class="card as-new"><h3>New assignment</h3>' +
-      '<label class="cl-lbl">Test<select id="as-form" class="field t-filter"><option value="">Pick a test…</option>' + r.forms.map(function (f) {
-        return '<option value="' + esc(f.form_id) + '"' + (f.form_id === F.form_id ? ' selected' : '') + '>' + esc(f.title) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="cl-lbl">Test<select id="as-form" class="field t-filter"><option value="">Pick a test…</option>' + asGroups(r.forms).map(function (g) {   // #64 grouped by subject
+        return '<optgroup label="' + esc(g.name) + '">' + g.forms.map(function (f) {
+          return '<option value="' + esc(f.form_id) + '"' + (f.form_id === F.form_id ? ' selected' : '') + '>' + esc(f.title) + (f.unit_test ? ' (unit test)' : '') + (f.key_status === 'unofficial' ? ' — unofficial key' : '') + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>' +
+      (form && form.key_status === 'unofficial' ? '<div class="fc-unoff">Unofficial answer key</div>' : '') +
       (form ? '<div class="cl-lbl">Parts</div><div class="as-parts" role="radiogroup">' + form.choices.map(function (c, i) {
         return '<label class="as-chip"><input type="radio" name="as-part" value="' + esc(c.v) + '"' + (F.parts === c.v || (!F.parts && !i) ? ' checked' : '') + '> ' + esc(c.t) + '</label>'; }).join('') + '</div>' : '') +
       '<div class="cl-lbl">Who</div>' +

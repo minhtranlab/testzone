@@ -166,14 +166,15 @@ function classData_(cls, opts) {
   var formId = opts.form_id && forms[opts.form_id] ? opts.form_id : (formList[0] || {}).form_id;
   if (!formId) { out.members = cls.codes.map(function (c) { return { code: c, name: names[c] || c, taken: false }; }); out.questions = []; return out; }
   var prof = profileFor_(formId, true), sat = isSat_(prof), fd = formData_(formId);
-  var allParts = prof.parts.map(function (p) { return p.part; });
+  var mparts = prof.parts.filter(function (p) { return p.kind !== 'frq'; });   // #64 AP: the class screen is for the MCQ parts (FRQ is scored per student)
+  var allParts = mparts.map(function (p) { return p.part; });
   var sel = opts.part && allParts.indexOf(opts.part) >= 0 ? [opts.part] : allParts;
   out.form_id = formId; out.form_title = formTitle_(prof, formId); out.sat = sat; out.part = sel.length === 1 && allParts.length > 1 ? sel[0] : '';
   var secOf = function (pt) { var x = (prof.sections || []).filter(function (z) { return z.parts.indexOf(pt) >= 0; })[0]; return x ? x.id : pt; };
-  out.parts = prof.parts.map(function (p) { return { part: p.part, title: partTitleShort_(prof, p.part, sat), sec: sat ? secOf(p.part) : p.part }; });
+  out.parts = mparts.map(function (p) { return { part: p.part, title: partTitleShort_(prof, p.part, sat), sec: sat ? secOf(p.part) : p.part }; });
   // #46: section switch "All · Reading and Writing · Math" (AP: the form's parts; none with one part)
   out.sections = sat ? (prof.sections || []).map(function (x) { return { id: x.id, title: x.id === 'RW' ? 'Reading and Writing' : (x.title || x.id) }; })
-                     : prof.parts.map(function (p) { return { id: p.part, title: 'Part ' + p.part }; });
+                     : mparts.map(function (p) { return { id: p.part, title: 'Part ' + p.part }; });
   var picks = opts.picks || {};
   var chosen = {}; // code → session
   out.members = cls.codes.map(function (c) {
@@ -194,7 +195,7 @@ function classData_(cls, opts) {
   out.members.forEach(function (m) {
     if (!m.taken) return;
     var s = chosen[m.code], have = scopePartsOf_(s, allParts);
-    m.modules = prof.parts.filter(function (p) { return sel.indexOf(p.part) >= 0 && have.indexOf(p.part) >= 0; }).map(function (p) {
+    m.modules = mparts.filter(function (p) { return sel.indexOf(p.part) >= 0 && have.indexOf(p.part) >= 0; }).map(function (p) {
       var rows = Object.keys(resp[m.code] || {}).map(function (k) { return resp[m.code][k]; }).filter(function (r) { return String(r.part) === p.part; });
       var t = moduleTimes_(rows, p.time_limit_sec, partUsedSec_(s, p.part, p.time_limit_sec));
       t.part = p.part; t.title = partTitleShort_(prof, p.part, sat);

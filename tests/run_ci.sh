@@ -46,6 +46,8 @@ run node save60e2e_test.js                      # #60 the page: one save at a ti
 run node zoom60_test.js                         # #60 A− / A+ on the go-over (ink follows, remembered), tap-to-zoom figures (go-over + review, never in a live test)
 run node pen61_test.js                          # #61 v1.19.2 URGENT iPad pen lag: 1 repaint per frame, cached base, live area only, scroll moves the base, even highlighter, ≤ 16 M px, pointer offset ≤ 1 px at 80–200 % (single + split), frame time 40 + 40 strokes, Snapshot
 run node profile61_test.js                      # #61 student profile with 30 attempts: one read per tab, one lookup per form, same answer
+run node ap64_test.js                           # #64 v1.20 AP engine (server): every AP profile builds, FRQ prompts without scoring text, photos (private Drive, once, order / remove, locked after scoring), teacher scoring, composite + 1–5, release, unofficial, unit test, Assign sections, APCAB unchanged
+run node ap64ui_test.js                         # #64 v1.20 AP in the browser: FRQ booklet, Upload your answers (iPad + phone, reorder, waits on the device after a failure + reload), teacher scoring beside the guideline, composite + AP 1–5, release switch, Assign by subject, unit test %
 run node guard_test.js
 run node grid_proof.js
 run node report_sheet_test.js

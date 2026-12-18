@@ -47,8 +47,9 @@ function timeNorms_() {
 }
 
 /** The norm of one question: sat = SAT form, part = its part id, type = 'mcq' | 'spr', tg = its tags. null = none. */
-function timeNormFor_(sat, part, type, tg) {
+function timeNormFor_(sat, part, type, tg, exam) {
   tg = tg || {};
+  if (!sat && exam !== undefined && !/calc/i.test(String(exam))) return null; // #64: the APCAB norms are for Calculus only; other AP → part time / questions
   var m = timeNorms_(), d = String(tg.difficulty || 'M').toUpperCase().charAt(0) || 'M';
   var qt = String(type || 'mcq') === 'spr' ? 'spr' : 'mcq';
   var sec = !sat ? 'APCAB' : (/^RW/.test(String(part)) ? 'RW' : 'Math');

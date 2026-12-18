@@ -28,7 +28,9 @@ TAXONOMY = None
 QUESTION_FIELDS = ['qid', 'part', 'display_no', 'orig_no', 'orig_module', 'type', 'stem_html', 'passage_html', 'figures', 'choices', 'key',
                    'key_source', 'tags',
                    # #57 swapped items: the old one stays (retired + replaced_by) for past attempts; the new one has a NEW qid
-                   'retired', 'replaced_by', 'replaces']
+                   'retired', 'replaced_by', 'replaces',
+                   # #64 AP free response: prompt parts (label, prompt_html, max_points, scoring_html = server only) + booklet pages
+                   'frq_parts', 'pages']
 CSV_FIELDS = ['qid', 'form_id', 'part', 'display_no', 'orig_no', 'key', 'unit', 'topic', 'topic_name', 'topic2', 'practice',
               'representation', 'difficulty', 'tag_status', 'type', 'orig_module', 'key_source', 'flags', 'retired']
 SIZE_WARN_FILE = 2.5 * 1024 * 1024   # one Data_*.gs: pasting gets slow, keep it below this
@@ -131,6 +133,111 @@ def load_profile(form_dir, form_id):
     sys.exit('No profile for %s (looked in %s/profile.json and tools/profiles/%s.json)' % (form_id, form_dir, form_id))
 
 
+# ---------------- #64 AP exam profiles (tools/ap_profiles.json) ----------------
+AP_PROFILES = os.path.join(HERE, 'ap_profiles.json')
+MCQ_DIRECTIONS = ('<p><b>Directions:</b> Solve each of the following problems. After examining the form of the choices, decide which is '
+                  'the best of the choices given and select it. Do not spend too much time on any one problem.</p>')
+
+
+def ap_profiles():
+    return json.load(open(AP_PROFILES, encoding='utf-8'))['profiles']
+
+
+def frq_directions(p, n):
+    calc = ('<p><b>A GRAPHING CALCULATOR IS REQUIRED FOR SOME QUESTIONS ON THIS PART.</b></p>' if p.get('calculator')
+            else '<p><b>NO CALCULATOR IS ALLOWED FOR THIS PART.</b></p>' if p.get('calculator') is False and p.get('math', True) else '')
+    read = ('<p>The time includes a %d-minute reading period. You may start writing at any time.</p>' % p['reading_min']) if p.get('reading_min') else ''
+    return ('<p><b>Directions:</b> Write your answers on paper. Start each question on a new page and label every part, for example '
+            '<b>1(a)</b>, <b>1(b)</b>. Show your work. At the end of the test you take photos of your pages and upload them in the app.</p>'
+            + calc + read)
+
+
+def expand_ap(profile, bank):
+    """profile.json with "ap_profile": "<id>" → full parts list + profile['ap'] (sections, scoring, units, key status, unit test).
+    A form without free-response data is MCQ only (its FRQ parts are left out); include_parts limits the parts (unit tests);
+    part_overrides {part: {minutes, n, title, calculator}} changes one part (e.g. a Progress Check)."""
+    pid = profile['ap_profile']
+    P = ap_profiles().get(pid)
+    if not P:
+        sys.exit('ap_profile %r not in tools/ap_profiles.json (%s)' % (pid, ', '.join(sorted(ap_profiles()))))
+    qs = [q for q in bank.get('questions', []) if not q.get('retired')]
+    inc, ovr = profile.get('include_parts'), profile.get('part_overrides') or {}
+    math = not re.search(r'English|Econom', P['subject'])
+    parts, secs = [], []
+    for s in P['sections']:
+        sp = []
+        for pp in s['parts']:
+            pp = dict(pp, **(ovr.get(pp['part']) or {}))
+            has = any(q.get('part') == pp['part'] for q in qs)
+            if (inc and pp['part'] not in inc) or (not inc and not has):
+                continue
+            kind = s['kind']
+            o = {'part': pp['part'], 'title': pp['title'], 'kind': kind, 'calculator': bool(pp.get('calculator')), 'reference': False,
+                 'layout': 'single', 'time_limit_sec': int(round(float(pp['minutes']) * 60)), 'n': pp.get('n'), 'can_return': False,
+                 'break_after_sec': 0}
+            if kind == 'mcq':
+                o['choices'] = int(profile.get('choices') or P['choices'])
+                o['directions_html'] = MCQ_DIRECTIONS + (
+                    '<p><b>A GRAPHING CALCULATOR IS REQUIRED FOR SOME QUESTIONS ON THIS PART.</b></p>' if pp.get('calculator') else
+                    ('<p><b>A CALCULATOR MAY NOT BE USED ON THIS PART.</b></p>' if math else ''))
+            else:
+                o['annotate'] = True
+                if pp.get('reading_min'):
+                    o['reading_min'] = pp['reading_min']
+                o['directions_html'] = frq_directions(dict(pp, math=math), pp.get('n'))
+            sp.append(o)
+        if sp:
+            secs.append({'id': s['id'], 'title': s['title'], 'kind': s['kind'], 'weight': s.get('weight'), 'parts': [x['part'] for x in sp]})
+            parts += sp
+    if not parts:
+        sys.exit('ap_profile %s: no part of the profile has questions in this form' % pid)
+    if len(secs) > 1 and P.get('break_min') and not profile.get('unit_test'):
+        last = [x for x in parts if x['part'] == secs[0]['parts'][-1]][0]
+        last['break_after_sec'] = int(P['break_min']) * 60
+        last['pause_after'] = True
+    sc = json.loads(json.dumps(P.get('scoring') or {}))
+    for k, v in (profile.get('scoring') or {}).items():
+        sc[k] = v
+    if profile.get('scoring'):
+        sc['status'] = (profile['scoring'].get('status') or 'official')
+        sc['source'] = profile['scoring'].get('source') or sc.get('source', '')
+    full = [x['part'] for s in P['sections'] for x in s['parts']]
+    profile['parts'] = parts
+    profile.setdefault('exam', P['subject'])
+    profile.setdefault('track', P['track'])
+    profile['pause_allowed_between_parts'] = True
+    profile['ap'] = {'profile_id': pid, 'subject': P['subject'], 'format': P.get('format', ''),
+                     'key_status': profile.get('key_status', 'official'), 'unit_test': bool(profile.get('unit_test')),
+                     'sections': secs, 'all_parts': full, 'whole_exam': [x['part'] for x in parts] == full and not profile.get('unit_test'),
+                     'scoring': sc, 'units': P.get('units') or {}, 'frq_points': P.get('frq_points') or [],
+                     'calculator_note': P.get('calculator_note', '')}
+    if profile['ap']['key_status'] not in ('official', 'unofficial'):
+        sys.exit('key_status must be official or unofficial, not %r' % profile['ap']['key_status'])
+    for k in ('ap_profile', 'include_parts', 'part_overrides', 'scoring', 'key_status', 'unit_test', 'choices'):
+        profile.pop(k, None)
+    return profile
+
+
+def validate_frq(q, part, errs, warns):
+    qid = q.get('qid', '?')
+    fp = q.get('frq_parts') or []
+    if not fp:
+        errs.append('%s: frq without frq_parts' % qid)
+    labels = [x.get('label') for x in fp]
+    if len(labels) != len(set(labels)) or any(not l for l in labels):
+        errs.append('%s: frq_parts labels empty or repeated: %s' % (qid, labels))
+    for x in fp:
+        mp = x.get('max_points')
+        if not isinstance(mp, int) or mp < 1:
+            errs.append('%s(%s): max_points must be a whole number >= 1' % (qid, x.get('label')))
+        if not (x.get('scoring_html') or '').strip():
+            warns.append('%s(%s): no scoring_html (teacher scores without the guideline text)' % (qid, x.get('label')))
+    if q.get('choices') or q.get('key'):
+        errs.append('%s: frq question has choices / key' % qid)
+    if part.get('kind') != 'frq':
+        errs.append('%s: frq question in a multiple-choice part %s' % (qid, q.get('part')))
+
+
 def validate(bank, profile, form_dir):
     errs, warns = [], []
     qs = bank.get('questions', [])
@@ -144,7 +251,11 @@ def validate(bank, profile, form_dir):
             errs.append('%s: part %r not in profile' % (qid, q.get('part')))
             continue
         typ = q.get('type', 'mcq')
-        if typ == 'mcq':
+        if parts[q['part']].get('kind') == 'frq' and typ != 'frq':
+            errs.append('%s: %s question in a free-response part %s' % (qid, typ, q.get('part')))
+        if typ == 'frq':
+            validate_frq(q, parts[q['part']], errs, warns)
+        elif typ == 'mcq':
             labels = [c.get('label') for c in q.get('choices', [])]
             n = parts[q['part']].get('choices')
             if n and len(labels) != n:
@@ -155,9 +266,9 @@ def validate(bank, profile, form_dir):
         elif typ == 'spr':
             if not q.get('key'):
                 errs.append('%s: spr without key' % qid)
-        if not q.get('stem_html'):
+        if not q.get('stem_html') and not (typ == 'frq' and (q.get('pages') or q.get('frq_parts'))):
             errs.append('%s: empty stem_html' % qid)
-        for f in q.get('figures', []):
+        for f in q.get('figures', []) + [{'file': x} if isinstance(x, str) else x for x in q.get('pages', [])]:
             fp = os.path.join(form_dir, f.get('file', ''))
             if not os.path.exists(fp):
                 errs.append('%s: figure missing %s' % (qid, f.get('file')))
@@ -265,6 +376,8 @@ def main():
     bank = json.load(open(os.path.join(form_dir, 'questions.json'), encoding='utf-8'))
     form_id = bank['form_id']
     profile, ppath = load_profile(form_dir, form_id)
+    if profile.get('ap_profile'):
+        profile = expand_ap(profile, bank)   # #64 parts + scoring from tools/ap_profiles.json
     if profile.get('form_id') != form_id:
         sys.exit('profile form_id %s != bank form_id %s' % (profile.get('form_id'), form_id))
     errs, warns = validate(bank, profile, form_dir)
@@ -286,6 +399,19 @@ def main():
             figs.append({'src': uri, 'alt': f.get('alt', ''), 'position': f.get('position', 'before_stem'),
                          'width': f.get('width') or w})
         o['figures'] = figs
+        if q.get('pages'):   # #64 FRQ booklet pages as pictures (optional; the prompt text is the usual way)
+            pg = []
+            for x in q['pages']:
+                x = {'file': x} if isinstance(x, str) else x
+                uri, w = png_data_uri(os.path.join(form_dir, x['file']), a.dpi, a.scale)
+                fig_bytes += len(uri)
+                pg.append({'src': uri, 'alt': x.get('alt', 'page'), 'width': x.get('width') or w})
+            o['pages'] = pg
+        for x in o.get('frq_parts') or []:
+            for k in ('prompt_html', 'scoring_html'):
+                if x.get(k):
+                    x[k], nb = inline_imgs(x[k], form_dir, a)
+                    fig_bytes += nb
         # <img src="figures/…"> inside stem / passage / choices (e.g. graph answer choices) → data URI + screen width
         for k in ('stem_html', 'passage_html'):
             if o.get(k):
@@ -321,7 +447,7 @@ def main():
         for q in out_qs:
             t = q.get('tags') or {}
             wr.writerow({'qid': q['qid'], 'form_id': form_id, 'part': q['part'], 'display_no': q['display_no'],
-                         'orig_no': q.get('orig_no', ''), 'key': '|'.join(q['key']) if isinstance(q['key'], list) else q['key'],
+                         'orig_no': q.get('orig_no', ''), 'key': '|'.join(q['key']) if isinstance(q.get('key'), list) else q.get('key', ''),
                          'unit': t.get('unit', ''), 'topic': t.get('topic', ''), 'topic_name': t.get('topic_name', ''),
                          'topic2': t.get('topic2') or '', 'practice': t.get('practice', ''),
                          'representation': t.get('representation', ''), 'difficulty': t.get('difficulty', ''),

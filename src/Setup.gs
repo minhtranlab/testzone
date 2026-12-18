@@ -58,7 +58,11 @@ var EXPECTED_HEADERS = {
              // #44: leaving the test window etc. per part (JSON; blank = no data)
              'integrity',
              // #57: the new items (swapped in by a data round) this attempt got; blank = the old ones
-             'swap_items'],
+             'swap_items',
+             // #64 AP free response: points, composite, AP score 1–5, who / when scored, scoring text released to the student
+             'frq_points', 'ap_composite', 'ap_score', 'frq_scored_by', 'frq_scored_at', 'frq_release'],
+  FRQ_Photos: ['session_id', 'student_code', 'form_id', 'qid', 'photo_id', 'file_id', 'ord', 'status', 'uploaded_at', 'bytes'],   // = FRQ_PHOTO_HEADERS (Frq.gs)
+  FRQ_Scores: ['session_id', 'student_code', 'form_id', 'qid', 'part', 'points', 'max_points', 'note', 'scored_by', 'scored_at'], // = FRQ_SCORE_HEADERS
   Part_Log: ['session_id', 'student_code', 'form_id', 'attempt_no', 'part', 'started_at', 'ended_at', 'end_reason', 'time_used_min', 'sitting_no'],
   Report: null,
   Responses: ['session_id', 'student_code', 'form_id', 'attempt_no', 'qid', 'part', 'display_no', 'unit', 'topic', 'final_answer',
@@ -99,6 +103,7 @@ function checkSheet_() {
   Object.keys(EXPECTED_HEADERS).forEach(function (tab) {
     var sh = ss.getSheetByName(tab);
     if (!sh && (tab === 'Report' || tab === 'Part_Log' || tab === 'Score_Scale' || tab === 'Assignments' || tab === 'Classes')) { out.push('· ' + tab + ': not created yet (created automatically: Report by rebuildAll, Part_Log when a part ends, Score_Scale, Assignments and Classes by the update after a deploy)'); return; }
+    if (!sh && /^FRQ_/.test(tab)) { out.push('· ' + tab + ': not there yet (made by the Sheet update or the first photo, #64)'); return; }
     if (!sh) { out.push('✗ ' + tab + ': TAB MISSING'); problems++; return; }
     var exp = EXPECTED_HEADERS[tab];
     if (!exp) { out.push('✓ ' + tab + ' (free text, not checked)'); return; }
@@ -157,6 +162,7 @@ function checkSheet_() {
       formDataRaw_(fid).questions.forEach(function (q) {
         var r = have[q.qid];
         if (!r) { missing++; return; }
+        if (q.type === 'frq') return;                                     // #64 free response: no key
         var k = Array.isArray(q.key) ? q.key.join('|') : String(q.key);
         if (String(r.key).trim() !== k) keyDiff.push(q.qid + ' sheet=' + r.key + ' data=' + k);
       });
@@ -177,7 +183,7 @@ function addMissingColumns_() {
     var exp = EXPECTED_HEADERS[tab];
     if (!exp) return;
     var sh = ss_().getSheetByName(tab);
-    if (!sh) { if (tab !== 'Assignments' && tab !== 'Classes') log.push('skip ' + tab + ' (tab missing — create it by hand)'); return; } // Assignments: its own update step
+    if (!sh) { if (tab !== 'Assignments' && tab !== 'Classes' && !/^FRQ_/.test(tab)) log.push('skip ' + tab + ' (tab missing — create it by hand)'); return; } // Assignments: its own update step
     var have = headers_(tab);
     var lastUsed = 0; have.forEach(function (h, i) { if (h !== '') lastUsed = i + 1; });
     var missing = exp.filter(function (h) { return have.indexOf(h) < 0; });

@@ -173,20 +173,41 @@ function createGas(appDir, dataDir, tabs, opts = {}) {
     CacheService: { getScriptCache: () => cache },
     DriveApp: {
       getFolderById(id) {
+        const mfd = mdrive.folders.find(f => f.id === id); if (mfd) return mfolder(mfd);
         if (driveState.denied) throw new Error('You do not have permission to call DriveApp.getFolderById. Required permissions: https://www.googleapis.com/auth/drive.readonly');
         if (!opts.driveDir || id !== opts.folderId) throw new Error('Drive: no access to folder ' + id);
         const names = fs.readdirSync(opts.driveDir).filter(f => !f.startsWith('.'));
         let i = 0;
         return { getFiles: () => ({ hasNext: () => i < names.length, next: () => driveFile(names[i++]) }) };
       },
-      getFileById(id) { if (driveState.denied) throw new Error('Exception: The script does not have permission to perform that action. Required permissions: (https://www.googleapis.com/auth/drive.readonly) not sufficient to call DriveApp.getFileById'); const n = fs.readdirSync(opts.driveDir || '.').find(f => 'DRV_' + f === id); if (!n) throw new Error('Drive: no file ' + id); return driveFile(n); }
+      // #64 writable mock Drive for the FRQ photos (in memory): folders + files, never shared (setSharing throws)
+      getFoldersByName(n) { return iter(mdrive.folders.filter(f => f.parent === 'ROOT' && f.name === n).map(mfolder)); },
+      createFolder(n) { if (mdrive.denyWrite) throw new Error('Exception: You do not have permission to call DriveApp.createFolder. Required permissions: https://www.googleapis.com/auth/drive'); return mfolder(addFolder(n, 'ROOT')); },
+      getFileById(id) { const mf = mdrive.files.find(f => f.id === id); if (mf) return mfile(mf); if (driveState.denied) throw new Error('Exception: The script does not have permission to perform that action. Required permissions: (https://www.googleapis.com/auth/drive.readonly) not sufficient to call DriveApp.getFileById'); const n = fs.readdirSync(opts.driveDir || '.').find(f => 'DRV_' + f === id); if (!n) throw new Error('Drive: no file ' + id); return driveFile(n); }
     },
     ContentService: { MimeType: { TEXT: 'TEXT' }, createTextOutput: t => ({ setMimeType() { return this; }, getContent: () => t }) },
-    Utilities: { formatDate: fmtDate, sleep: ms => { fstats.slept.push(ms); } },
+    Utilities: { formatDate: fmtDate, sleep: ms => { fstats.slept.push(ms); },
+      base64Decode: t => Array.from(Buffer.from(String(t), 'base64')).map(b => b > 127 ? b - 256 : b),   // Apps Script: signed bytes
+      base64Encode: b => Buffer.from((b || []).map(x => x & 255)).toString('base64'),
+      newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes, getContentType: () => mime, getName: () => name }) },
     Session: { getScriptTimeZone: () => 'Asia/Ho_Chi_Minh', getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'owner@x' }) },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/TEST/exec' }) },
     HtmlService: { XFrameOptionsMode: { DEFAULT: 0, ALLOWALL: 1 } }
   };
+  const mdrive = { folders: [], files: [], n: 0, denyWrite: false, failCreate: 0 };
+  const iter = list => { let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; };
+  const addFolder = (name, parent) => { const f = { id: 'FLD_' + (++mdrive.n), name, parent }; mdrive.folders.push(f); return f; };
+  const mfile = f => ({ getId: () => f.id, getName: () => f.name, isTrashed: () => !!f.trashed, setTrashed: v => { f.trashed = !!v; },
+    getBlob: () => ({ getBytes: () => f.bytes, getContentType: () => f.mime, getDataAsString: () => Buffer.from(f.bytes.map(x => x & 255)).toString('utf8') }),
+    setSharing() { throw new Error('mock: FRQ photos must never be shared'); }, getSharingAccess: () => 'PRIVATE', getLastUpdated: () => new RealDate() });
+  const mfolder = f => ({ getId: () => f.id, getName: () => f.name,
+    getFoldersByName: n => iter(mdrive.folders.filter(x => x.parent === f.id && x.name === n).map(mfolder)),
+    createFolder: n => mfolder(addFolder(n, f.id)),
+    getFiles: () => iter(mdrive.files.filter(x => x.parent === f.id).map(mfile)),
+    createFile(blob) {
+      if (mdrive.failCreate > 0) { mdrive.failCreate--; throw new Error('Exception: Service Drive failed while accessing file'); }
+      const x = { id: 'PH_' + (++mdrive.n), name: blob.getName(), mime: blob.getContentType(), bytes: blob.getBytes(), parent: f.id }; mdrive.files.push(x); return mfile(x); },
+    setSharing() { throw new Error('mock: FRQ photo folders must never be shared'); } });
   const driveState = { denied: false }; // true = DriveApp throws like in a simple trigger (no authorization)
   const store = new Map(), cstats = { gets: 0, puts: 0 }, dstats = { reads: 0 }, fstats = { flushes: 0, slept: [] };
   const cache = {
@@ -207,7 +228,7 @@ function createGas(appDir, dataDir, tabs, opts = {}) {
     .concat([opts.registry || path.join(dataDir, 'Forms_Registry.gs')]);
   files.forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }));
   return {
-    ctx, sheets, order, cache: store, cstats, dstats, fstats, drive: driveState,
+    ctx, sheets, order, cache: store, cstats, dstats, fstats, drive: driveState, mdrive,
     failNext(n, msg, kind) { FAIL.n = n; FAIL.msg = msg || 'Exception: Service Spreadsheets failed while accessing document with id X.'; FAIL.kind = kind || 'any'; FAIL.hits = 0; }, failHits() { return FAIL.hits; },
     calls() { return CALLS; }, resetCalls() { CALLS = 0; },
     admin(fn) { return ctx[fn + '_'](); },

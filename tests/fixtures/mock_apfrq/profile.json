@@ -1,0 +1,34 @@
+{
+ "form_id": "MOCK-APPC",
+ "title": "Mock Practice Exam",
+ "ap_profile": "precalc-2024",
+ "key_status": "official",
+ "part_overrides": {
+  "A": {
+   "n": 3,
+   "minutes": 6
+  },
+  "B": {
+   "n": 2,
+   "minutes": 4
+  },
+  "FA": {
+   "n": 1,
+   "minutes": 5
+  },
+  "FB": {
+   "n": 1,
+   "minutes": 5
+  }
+ },
+ "scoring": {
+  "status": "estimate",
+  "cuts": {
+   "5": 22,
+   "4": 17,
+   "3": 12,
+   "2": 8
+  },
+  "source": "made-up cuts sized for this tiny mock form"
+ }
+}

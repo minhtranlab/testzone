@@ -43,7 +43,8 @@ var SAT_SKILL_ORDER_ = ['INI.CID', 'INI.COE-T', 'INI.COE-Q', 'INI.INF', 'CAS.WIC
 var SECTION_EN_ = { RW: 'Reading and Writing', Math: 'Math' };
 
 function isSatUnit_(u) { return Object.prototype.hasOwnProperty.call(SAT_DOMAIN_EN_, String(u)); }
-function unitName_(u) { return isSatUnit_(u) ? SAT_DOMAIN_EN_[String(u)] : (UNIT_EN_[Number(u)] || ('Unit ' + u)); }
+var _apUnits = null; // #64: the unit names of the AP subject being analysed (profile.ap.units); null = AP Calculus AB names (APCAB-2012)
+function unitName_(u) { return isSatUnit_(u) ? SAT_DOMAIN_EN_[String(u)] : _apUnits ? (_apUnits[String(u)] || ('Unit ' + u)) : (UNIT_EN_[Number(u)] || ('Unit ' + u)); }
 /** "Unit 6" (AP) / "Standard English Conventions" (SAT) */
 function unitShort_(u) { return isSatUnit_(u) ? SAT_DOMAIN_EN_[String(u)] : 'Unit ' + u; }
 /** "Unit 6 (Integration …)" (AP) / "Standard English Conventions (RW)" (SAT) */
@@ -124,6 +125,7 @@ function analyse_(session, rows, S, studentName) {
   var formId = String(session.form_id);
   var profile = profileOf_(session, true); // works without Drive (Report tab simple trigger, #21 B1); only the attempt's parts (#29)
   var sat = isSat_(profile);
+  _apUnits = profile && profile.ap ? (profile.ap.units || {}) : null;
   var types = typesFor_(sat);
   var tags = tagMap_(formId);
   var names = topicNames_(formId);
@@ -143,7 +145,7 @@ function analyse_(session, rows, S, studentName) {
     var tg = tags[String(r.qid)] || {};
     var topic = String(tg.topic || r.topic || '?');
     var pp = parts.filter(function (p) { return p.part === String(r.part); })[0] || { pace: 1 };
-    var nm = timeNormFor_(sat, String(r.part), tg.type, tg); // usual time for this question type + difficulty (#24 F)
+    var nm = timeNormFor_(sat, String(r.part), tg.type, tg, profile.exam); // usual time for this question type + difficulty (#24 F)
     return { qid: String(r.qid), part: String(r.part), no: Number(r.display_no), unit: String(tg.unit || r.unit || '?'), topic: topic,
              name: names[topic] || tg.topic_name || '', p: String(r.profile), s: Number(r.time_total_sec) || 0, ta: taOf_(r), pace: nm ? nm.target : pp.pace,
              flags: String(r.flags || ''), pattern: String(r.change_pattern || ''), diff: String(tg.difficulty || ''),

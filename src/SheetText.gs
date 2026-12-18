@@ -28,6 +28,8 @@ var README_ROWS_ = [
   ['Responses', 'Từng câu của từng bài (dữ liệu gốc, ghi khi nộp bài).'],
   ['Sessions', 'Mỗi bài một dòng: bắt đầu, nộp, điểm, status, progress, hidden.'],
   ['Part_Log', 'Từng phần (module) của từng bài: giờ bắt đầu / kết thúc, lần ngồi.'],
+  ['FRQ_Photos', 'Ảnh bài tự luận (FRQ) học sinh chụp và nộp: mỗi ảnh một dòng; file nằm trong thư mục Drive riêng tư "Test Zone - FRQ Photos" (mỗi bài một thư mục con).'],
+  ['FRQ_Scores', 'Điểm FRQ cô / thầy chấm trên trang chấm: mỗi ý (a), (b)… một dòng, có ghi chú, người chấm, ngày chấm.'],
   ['Events', 'Nhật ký mọi thao tác (chỉ để kiểm tra kỹ).'],
   ['Students', 'Mã đăng nhập, tên, track (AP Calc AB / SAT / ALL); active = No là khóa mã.'],
   ['Assignments', 'Giao một phần đề (xem trên).'],
@@ -187,6 +189,17 @@ var DICTIONARY_ROWS_ = [
   ['Part_Log', 'end_reason', 'submit = Next on Check Your Work; timeout = time up', 'submit'],
   ['Part_Log', 'time_used_min', 'Minutes used in the part', '31.5'],
   ['Part_Log', 'sitting_no', 'In which sitting (1, 2…)', '2'],
+  ['Sessions', 'frq_points', 'AP free response: points the teacher gave so far (all FRQ parts together)', '14'],
+  ['Sessions', 'ap_composite', 'AP: MCQ × multiplier + FRQ points × multipliers (rounded); blank until scored', '61'],
+  ['Sessions', 'ap_score', 'AP score 1–5 from the composite (whole exam, every FRQ scored); blank otherwise', '4'],
+  ['Sessions', 'frq_scored_by / frq_scored_at', 'Who scored the free response last, and when', 'Minh · 2026-12-20 19:05'],
+  ['Sessions', 'frq_release', 'Yes = the student sees the scoring guideline text on the review (teacher switch per attempt)', 'Yes'],
+  ['FRQ_Photos', '(whole tab)', 'One row per free-response photo a student uploaded. Written by the app, do not edit. The files are in the private Drive folder of Settings frq_photos_folder_id, one sub-folder per attempt', ''],
+  ['FRQ_Photos', 'qid / photo_id / file_id', 'The FRQ question, the photo id from the device, the Drive file', 'APPC-PE1-FA1 · p1x2… · 1AbC…'],
+  ['FRQ_Photos', 'ord / status', 'Page order of the photo within its question; removed = taken off by the student (the file is kept)', '2 · active'],
+  ['FRQ_Scores', '(whole tab)', 'One row per FRQ part the teacher scored on the scoring screen. Written by the app', ''],
+  ['FRQ_Scores', 'part / points / max_points', 'Part label of the question, points given, maximum from the scoring guidelines', 'b · 2 · 3'],
+  ['FRQ_Scores', 'note / scored_by / scored_at', 'Note for the student, who scored, when', 'units missing · Minh · 2026-12-20 19:05'],
   ['Questions', 'qid', 'Question id: <form>-<part>-<number>', 'SAT-2026-08-M1-05'],
   ['Questions', 'form_id / part / display_no / orig_no', 'Form, part, number in the app, number in the source file', 'SAT-2026-08 / M1 / 5 / 7'],
   ['Questions', 'key', 'The key used for grading and reports (never sent to students). Change it here to fix a key, then menu Test Zone → Re-grade after a key change. SPR: every accepted answer separated by | ; type an apostrophe before a fraction (\'3/4) so Sheets does not make it a date', 'B · 3/4|.75|0.75'],
@@ -227,6 +240,7 @@ var DICTIONARY_ROWS_ = [
 
 /* Settings: key → meaning (the value column is never touched) */
 var SETTINGS_MEANING_ = {
+  frq_photos_folder_id: 'Private Drive folder of the students\' free-response (FRQ) photos, one sub-folder per attempt. Filled by the app; do not share it.',
   app_name: 'Name shown in the app',
   fast_ratio: 'Only for a question type with no row in Time_Norms: pace_ratio below this = rushed',
   slow_ratio: 'Only for a question type with no row in Time_Norms: pace_ratio above this = slow',
@@ -270,6 +284,8 @@ var SETTINGS_MEANING_ = {
 
 /* Settings rows the app adds when missing (value as given; Minh fills / changes it) */
 var SETTINGS_NEW_ROWS_ = [['teacher_code', ''],
+  // #64: the private Drive folder of the FRQ photos (filled by the app when the first photo arrives)
+  ['frq_photos_folder_id', ''],
   // #24 C: SAT verbal skill → mode of Minh's practice app (Math gets no app line)
   ['practice_app_name', 'SAT Vocab Practice'],
   // #44 part 3: the [mode] / [skill] chips are links

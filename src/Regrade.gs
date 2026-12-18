@@ -108,7 +108,7 @@ function regradeAll_() {
       var ta = fin ? (ttfa[q.qid] === null || ttfa[q.qid] === undefined ? tSec : Math.min(tSec, ttfa[q.qid] / 1000)) : null;
       var taCell = ta === null ? '' : round_(ta, 1);
       if (String(r.time_to_answer_sec === undefined ? '' : r.time_to_answer_sec) === '' ? taCell !== '' : (taCell === '' || Math.abs(Number(r.time_to_answer_sec) - taCell) > 0.05)) f.time_to_answer_sec = taCell;
-      var tp = timeProfile_(!!fin, !!corr, ta === null ? tSec : ta, timeNormFor_(sat, String(r.part), q.type, tags[q.qid]),
+      var tp = timeProfile_(!!fin, !!corr, ta === null ? tSec : ta, timeNormFor_(sat, String(r.part), q.type, tags[q.qid], profile.exam),
                             (partDef.time_limit_sec || 0) / Math.max(1, nInPart[String(r.part)] || 1), S);
       if (String(r.profile) !== tp.profile) f.profile = tp.profile;
       if (Math.abs((Number(r.pace_ratio) || 0) - round_(tp.ratio, 2)) > 0.005) f.pace_ratio = round_(tp.ratio, 2);

@@ -65,6 +65,7 @@ function doUpdate_() {
   try { CacheService.getScriptCache().remove('tz_drive_idx'); _driveIdx = null; } catch (e) {}
   var steps = [
     ['headers', renameHeaders_],
+    ['frq tabs', ensureFrqTabs_],   // #64 FRQ_Photos + FRQ_Scores (created once, then the app's)
     ['columns', addMissingColumns_],
     ['forms', function () { return renameOldForms_() + ' · ' + syncFormsTab_(); }],
     ['settings', ensureSettingsRows_],

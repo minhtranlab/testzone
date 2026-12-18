@@ -12,7 +12,7 @@
 
 var SHEET_ID = '1J4hiHL4qq-lcSlMZtzAwssIYpX36Wgff5NGhAYUZekY';           // "Test Zone – Data" (minhtranipad@gmail.com)
 var FORM_FILES_FOLDER_ID = '1Nd3X_obFvl8Tkw_zweZA4sNp0-ITtLAo';      // Drive: Test Zone › Test Zone - Form Files (private)
-var APP_VERSION = 'v1.19.2 (2026-12-04, iPad pen lag fix + even highlighter + ink follows its paragraph, quicker student profile, Snapshot)';
+var APP_VERSION = 'v1.20 (2026-12-18, AP exams: any AP subject from a profile, FRQ on paper + photo upload, teacher scoring by the rubric, AP score 1–5, unit tests, "unofficial" label)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -547,7 +547,7 @@ function listFormsRun_(code) {
     var pp = null, fe0 = regEntry_(id); // empty part_title in the Forms tab → the profile's title
     if (fe0) pp = fe0.profile.parts.filter(function (x) { return x.part === String(r.part); })[0];
     forms[id].parts.push({ part: String(r.part), title: String(r.part_title || (pp && pp.title) || ''), n: Number(r.n_questions) || 0,
-                           minutes: Number(r.time_limit_min) || 0, calculator: isYes_(r.calculator) });
+                           minutes: Number(r.time_limit_min) || 0, calculator: isYes_(r.calculator), kind: pp && pp.kind ? pp.kind : '' }); // #64 kind frq → "written on paper"
     forms[id].n += Number(r.n_questions) || 0;
     forms[id].minutes += Number(r.time_limit_min) || 0;
   });
@@ -559,7 +559,8 @@ function listFormsRun_(code) {
     var fe = regEntry_(id);
     f.available = !!fe;
     f.title = fe ? (fe.profile.title || '') : '';
-    if (fe && fe.profile.sections) f.break_min = Math.round(fe.profile.parts.reduce(function (m, p) { return Math.max(m, Number(p.break_after_sec) || 0); }, 0) / 60);
+    if (fe && (fe.profile.sections || fe.profile.ap)) f.break_min = Math.round(fe.profile.parts.reduce(function (m, p) { return Math.max(m, Number(p.break_after_sec) || 0); }, 0) / 60);
+    apCardInfo_(f, fe);
     f.scope = 'full';
     f.attempts = attemptsOf_(sessions, id, 'full', fe, f.n);
     out.push(f);
@@ -577,7 +578,7 @@ function listFormsRun_(code) {
     var n = parts.reduce(function (x, p) { return x + p.n; }, 0);
     var brk = sp && sp.sections ? Math.round(sp.parts.reduce(function (m, p) { return Math.max(m, Number(p.break_after_sec) || 0); }, 0) / 60) : 0;
     var label = a.label || 'Full test'; // #32 t1: the whole form assigned (student outside the track)
-    asg.push({ form_id: a.form_id, exam: f.exam, scope: a.scope, assigned: true, label: label, available: !!fe, note: a.note, due: a.due,
+    asg.push({ form_id: a.form_id, exam: f.exam, scope: a.scope, assigned: true, label: label, available: !!fe, note: a.note, due: a.due, key_status: fe && fe.profile.ap ? fe.profile.ap.key_status : '', unit_test: !!(fe && fe.profile.ap && fe.profile.ap.unit_test),
                title: fe ? (fe.profile.title || '') + ' — ' + label : label, parts: parts, n: n, break_min: brk,
                minutes: parts.reduce(function (x, p) { return x + p.minutes; }, 0),
                attempts: attemptsOf_(sessions, a.form_id, a.scope, fe, n) });
@@ -666,6 +667,11 @@ function clientQuestion_(q) {
     figures: (q.figures || []).map(function (f) { return { src: f.src || '', alt: f.alt || '', position: f.position || 'before_stem', width: f.width || null }; }),
     choices: (q.choices || []).map(function (c) { return { label: c.label, html: c.html }; })
   };
+  if (q.type === 'frq') {  // #64: the prompts only — never scoring_html (released per attempt by the teacher, frqReviewQs_)
+    o.frq_parts = (q.frq_parts || []).map(function (x) { return { label: x.label, prompt_html: x.prompt_html || '', max_points: Number(x.max_points) || 0 }; });
+    o.pages = (q.pages || []).map(function (f) { return { src: f.src || '', alt: f.alt || '', width: f.width || null }; });
+    o.orig_no = q.orig_no || null;
+  }
   return o;
 }
 
@@ -1089,7 +1095,9 @@ function progressText_(session, state, nowMs) {
     if (!cur) return '';
     var def = prof.parts.filter(function (p) { return p.part === cur; })[0] || {};
     var start = (st.part_starts || {})[cur];
+    if (st.phase === 'upload') return 'Uploading free-response photos'; // #64
     if (!start) return name(cur) + ' · not started (directions)';
+    if (def.kind === 'frq') { var lf = (Number(def.time_limit_sec) || 0) - (nowMs - Number(start)) / 1000; return name(cur) + ' · free response (paper) · ' + (lf > 0 ? mmss(lf) + ' left' : 'time up'); }
     var ps = (st.parts || {})[cur] || {}, ans = ps.ans || {};
     var answered = Object.keys(ans).filter(function (k) { return ans[k] !== '' && ans[k] !== null && ans[k] !== undefined; }).length;
     var left = (Number(def.time_limit_sec) || 0) - (nowMs - Number(start)) / 1000;
@@ -1380,6 +1388,7 @@ function gradeSession_(session, state, events) {
     var endEv = pEvents.filter(function (e) { return e.type === 'part_end'; }).pop();
     partEndReason[partId] = endEv ? String(endEv.value) : '';
     partTimes[partId] = Math.min(limitMs, d.part_end_t) / 60000;
+    if (part.kind === 'frq') return; // #64: free response is written on paper (photos + teacher scoring), no Responses rows
     var score = 0;
     qs.forEach(function (q) {
       var mm = d.metrics[q.qid];
@@ -1397,7 +1406,7 @@ function gradeSession_(session, state, events) {
       // time to final answer (#40 A): what rushed / slow / pace use (#40 C); blank → '' (its time stays in time_total_sec)
       var taSec = fin ? (mm.ttfa_ms === null ? timeSec : Math.min(timeSec, mm.ttfa_ms / 1000)) : null;
       // rushed / slow from the time norm of this question type + difficulty (Time_Norms tab, #24 F)
-      var tp = timeProfile_(!!fin, !!corr, taSec === null ? timeSec : taSec, timeNormFor_(isSat_(profile), partId, q.type, tags[q.qid]), pace, S);
+      var tp = timeProfile_(!!fin, !!corr, taSec === null ? timeSec : taSec, timeNormFor_(isSat_(profile), partId, q.type, tags[q.qid], profile.exam), pace, S);
       var ratio = tp.ratio, profileName = tp.profile;
       var elim = ((ps.elim && ps.elim[q.qid]) || []).slice().sort();
       var flags = [];
@@ -1475,7 +1484,7 @@ function submitRun_(code, sessionId, payload) {
       fields['score_' + sec.id] = taken.reduce(function (a, p) { return a + g.partScores[p].score; }, 0);
       fields['time_used_' + sec.id + '_min'] = round_(taken.reduce(function (a, p) { return a + g.partTimes[p]; }, 0), 1);
     });
-    var lastPart = g.seq[g.seq.length - 1];
+    var lastPart = g.seq.filter(function (p) { return !isFrqPart_(profileOf_(session), p); }).pop() || g.seq[g.seq.length - 1]; // #64 FRQ time up = normal
     fields.status = g.partEndReason[lastPart] === 'timeout' ? 'timeout' : 'completed';
     fields.total_correct = total;
     fields.total_questions = n;
@@ -1516,6 +1525,7 @@ function resultView_(session, rows, asTeacher) {
   var v = studentView_(a, profile, !!asTeacher);
   v.show = asTeacher ? 'score_and_right_wrong' : S.show_results;
   if (asTeacher) { v.student = name; v.student_code = normCode_(session.student_code); v.teacher = true; }
+  try { var apv = apResult_(session, rows, profile, !!asTeacher); if (apv) v.ap = apv; } catch (e) { console.error('AP RESULT FAILED: ' + (e && e.stack || e)); } // #64
   if (v.show === 'none') return { ok: true, show: 'none', session_id: v.session_id, title: v.title, attempt: v.attempt };
   if (v.show === 'score_only') { v.groups = []; v.review = []; v.practise = []; v.types = []; }
   else {                                                                 // #53 the teacher's mistake tags (wrong / blank answers)
@@ -1528,7 +1538,7 @@ function resultView_(session, rows, asTeacher) {
 
 /** Questions of one finished attempt for the read-only review: the question as the student saw it + their answer,
  *  right / wrong, time. NEVER the key (clientQuestion_ whitelist; status comes from Responses). */
-function reviewData_(session, rows) {
+function reviewData_(session, rows, asTeacher) {
   var formId = String(session.form_id);
   var fd = formData_(formId), profile = profileOf_(session);
   if (!fd) throw new Error('FORM: This test is not available.');
@@ -1548,6 +1558,14 @@ function reviewData_(session, rows) {
     o.code = qCode_(q.part, q.display_no, sat); o.badge = qBadge_(String(r.profile));
     return o;
   });
+  if (apOf_(profile)) {                                                  // #64 free response: prompts, photos, points + notes (scoring text: teacher / released)
+    var fq = frqReviewQs_(session, profile, fd, !!asTeacher);
+    profile.parts.forEach(function (p) {
+      if (p.kind !== 'frq' || !fq.some(function (q) { return q.part === p.part; })) return;
+      parts.push({ part: p.part, title: p.title, kind: 'frq', layout: 'single', choices: 0, calculator: !!p.calculator, reference: false, annotate: true, directions_html: p.directions_html || '' });
+    });
+    qs = qs.concat(fq);
+  }
   return { ok: true, session_id: String(session.session_id), form_id: formId, title: formTitle_(profile, formId), parts: parts, questions: qs,
            question_font: profile.question_font || '', reference_sheet: profile.reference_sheet || '', reference_html: profile.reference_html || '',
            annotate_label: profile.annotate_label || '', settings: { desmos_api_key: desmosKey_() } };
@@ -1593,11 +1611,12 @@ function teacherOverviewRun_(code) {
     return { code: c, name: String(st.name || c), track: String(st.track || ''), active: isYes_(st.active),
       attempts: mine.map(function (s) {
         var f = String(s.form_id), tk = f + '|' + scopeOf_(s);
-        if (!(tk in titles)) { var e = regEntry_(f); titles[tk] = e ? formTitle_(scopedProfile_(e.profile, scopeOf_(s)), f) : f; }
+        if (!(tk in titles)) { var e = regEntry_(f); titles[tk] = e ? formTitle_(scopedProfile_(e.profile, scopeOf_(s)), f) : f; titles['k|' + f] = e && e.profile.ap ? e.profile.ap.key_status : ''; }
         return { session_id: String(s.session_id), form_id: f, title: titles[tk], attempt_no: Number(s.attempt_no) || 0, scope: scopeOf_(s),
                  date: dateStr_(s.submitted_at), right: s.total_correct === '' ? null : Number(s.total_correct),
                  n: Number(s.total_questions) || null, reliable: String(s.reliable || ''), sittings: Number(s.n_sittings) || 1,
-                 available: !!regEntry_(f) };
+                 available: !!regEntry_(f), ap_score: s.ap_score === undefined || s.ap_score === '' ? null : Number(s.ap_score),
+                 frq: frqTodo_(s), key_status: titles['k|' + f] || '' };
       }) };
   }).sort(function (a, b) { return (b.attempts.length ? 1 : 0) - (a.attempts.length ? 1 : 0) || a.name.localeCompare(b.name); });
   return { ok: true, students: out };
@@ -1616,7 +1635,7 @@ function teacherResultRun_(code, sessionId) {
 function teacherReview(code, sessionId) { return memo_(function () { return teacherReviewRun_(code, sessionId); }); }   // #60 one read per tab per call
 function teacherReviewRun_(code, sessionId) {
   var s = teacherSession_(code, sessionId);
-  var rows = responsesOf_(sessionId), r = reviewData_(s, rows), ta = {};
+  var rows = responsesOf_(sessionId), r = reviewData_(s, rows, true), ta = {};
   rows.forEach(function (x) { var t = taOf_(x); if (t !== null) ta[String(x.qid)] = Math.round(t); });
   r.questions.forEach(function (q) { if (q.qid in ta) q.ta_s = ta[q.qid]; }); // #40: time to answer, teacher only
   var lf = {}; rows.forEach(function (x) { var l = Number(x.left_sec) || 0; if (l > 0) lf[String(x.qid)] = { s: Math.round(l), f: /LEFT_THEN_RIGHT/.test(String(x.flags || '')) }; });

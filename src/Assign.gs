@@ -15,7 +15,7 @@
 var ASSIGN_TAB = 'Assignments';
 var ASSIGN_HEADERS = ['student_code', 'form', 'parts', 'active', 'note', 'class_id', 'due']; // due: #48 (optional date, shown on the home)
 var PART_ALIASES_ = { RW: ['RW1', 'RW2'], MATH: ['M1', 'M2'] };
-var PARTS_CHOICES_ = ['RW', 'MATH', 'RW1', 'RW2', 'M1', 'M2', 'M1, M2', 'RW1, M1', 'A', 'B'];
+var PARTS_CHOICES_ = ['RW', 'MATH', 'RW1', 'RW2', 'M1', 'M2', 'M1, M2', 'RW1, M1', 'A', 'B', 'A, B', 'FA', 'FB', 'FA, FB', 'F']; // #64 AP Section II parts
 
 /** "M1, M2" / "math" / "RW" → ['M1', 'M2'] in the form's order. null when empty or a code does not fit this form. */
 function parseParts_(profile, text) {
@@ -52,6 +52,17 @@ function scopeLabel_(profile, scope) {
       else inSec.forEach(function (p) { bits.push(t + ' Module ' + (sec.parts.indexOf(p) + 1)); });
     });
     return bits.join(' + ');
+  }
+  var ap = profile.ap;
+  if (ap && ap.sections) {                                               // #64 "Section II: Free Response" · "Section I, Part B"
+    var out = [];
+    ap.sections.forEach(function (sec) {
+      var inSec = sec.parts.filter(function (p) { return keep.indexOf(p) >= 0; });
+      if (!inSec.length) return;
+      if (inSec.length === sec.parts.length && sec.parts.length > 1) out.push(sec.title);
+      else inSec.forEach(function (p) { var d = profile.parts.filter(function (x) { return x.part === p; })[0]; out.push(d ? d.title : 'Part ' + p); });
+    });
+    if (out.length) return out.join(' + ');
   }
   return keep.map(function (p) { return 'Part ' + p; }).join(' + ');
 }
@@ -188,7 +199,10 @@ function assignChoices_(prof) {
   if (isSat_(prof)) {
     (prof.sections || []).forEach(function (sec) { out.push({ v: sec.id === 'Math' ? 'MATH' : sec.id, t: sec.title || SECTION_EN_[sec.id] || sec.id }); });
     (prof.sections || []).forEach(function (sec) { sec.parts.forEach(function (p, i) { out.push({ v: p, t: (sec.title || SECTION_EN_[sec.id] || sec.id) + ' · Module ' + (i + 1) }); }); });
-  } else all.forEach(function (p) { out.push({ v: p, t: 'Part ' + p }); });
+  } else if (prof.ap && prof.ap.sections && !prof.ap.unit_test) {       // #64 whole test · each section · each part
+    if (prof.ap.sections.length > 1) prof.ap.sections.forEach(function (sec) { if (sec.parts.length > 1) out.push({ v: sec.parts.join(', '), t: sec.title }); });
+    prof.parts.forEach(function (p) { out.push({ v: p.part, t: p.title || 'Part ' + p.part }); });
+  } else if (!(prof.ap && prof.ap.unit_test)) all.forEach(function (p) { out.push({ v: p, t: 'Part ' + p }); });
   return out.filter(function (c) { return parseParts_(prof, c.v); });
 }
 /** Everything the Assign tab shows: forms + part choices, students, classes, the rows of the Assignments tab. */
@@ -196,7 +210,8 @@ function teacherAssignData(code) { return memo_(function () { return teacherAssi
 function teacherAssignDataRun_(code) {
   requireTeacher_(code);
   if (!ss_().getSheetByName(ASSIGN_TAB)) ensureAssignments_();
-  var forms = formIds_().map(function (f) { var pf = profileFor_(f, true); return pf ? { form_id: f, title: String(pf.title || f), choices: assignChoices_(pf) } : null; }).filter(Boolean);
+  var forms = formIds_().map(function (f) { var pf = profileFor_(f, true); return pf ? { form_id: f, title: String(pf.title || f), choices: assignChoices_(pf),
+    exam: String(pf.exam || ''), key_status: pf.ap ? pf.ap.key_status : '', unit_test: !!(pf.ap && pf.ap.unit_test) } : null; }).filter(Boolean); // #64 grouped by subject + labels
   var students = []; try { students = readTable_('Students').rows.filter(function (r) { return String(r.student_code).trim() && isYes_(r.active); })
     .map(function (r) { return { code: normCode_(r.student_code), name: String(r.name || r.student_code), track: String(r.track || '') }; }); } catch (e) {}
   var names = studentNames_(), cls = classesAll_();
