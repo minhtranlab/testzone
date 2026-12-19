@@ -63,6 +63,7 @@ const TC = 'TEACH-72R';
           if (why.length) issues.push(m.part + ':' + m.num + ' ' + m.qid + ' — ' + why.join('; '));
         });
         const fmtNote = (raw.profile.ap || {}).format_note || '';
+        if (/economics/i.test((raw.profile.ap || {}).subject || '') && /older format/i.test(fmtNote)) issues.push('Micro/Macro must not carry an "older format" line (#75): "' + fmtNote + '"');
         if (run.cardFmt !== fmtNote) issues.push('card format line "' + run.cardFmt + '" ≠ "' + fmtNote + '"');                      // #74 N4
         run.dirs.forEach(d => { if (d.fmt !== fmtNote) issues.push('directions format line "' + d.fmt + '" (' + d.title + ')'); });
         const D = R[dev] = { questions: qs.length, format_note: fmtNote, typed: qs.filter(m => m.typed).length, expected: mcq.length + frq.length, issues, dirs: run.dirs.map(d => d.title), part_build_ms: run.dirs.map(d => d.ms), card: run.cardTitle,

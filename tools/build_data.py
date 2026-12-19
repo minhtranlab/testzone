@@ -226,8 +226,11 @@ def expand_ap(profile, bank):
     if yr and int(yr.group(1)) <= 2018 and not profile.get('unit_test'):
         mcq_parts = [x['part'] for x in parts if x['kind'] == 'mcq']
         n_mcq = len([q for q in qs if q.get('part') in mcq_parts and q.get('type') != 'frq'])
-        fmt_note = ('Older format: reading questions only (no writing/revision questions)' if not math and re.search(r'English', P['subject'])
-                    else 'Practice exam from %s (older format: %d multiple-choice questions)' % (yr.group(1), n_mcq))
+        if re.search(r'economics', P['subject'], re.I):
+            fmt_note = 'Practice exam from %s' % yr.group(1)   # #75: Micro/Macro 2012-2018 already have today's format (60 MCQ + 3 FRQ): no "older format" line
+        else:
+            fmt_note = ('Older format: reading questions only (no writing/revision questions)' if not math and re.search(r'English', P['subject'])
+                        else 'Practice exam from %s (older format: %d multiple-choice questions)' % (yr.group(1), n_mcq))
     profile['ap'] = {'profile_id': pid, 'format_note': fmt_note, 'subject': P['subject'], 'format': P.get('format', ''),
                      'key_status': profile.get('key_status', 'official'), 'unit_test': bool(profile.get('unit_test')),
                      'sections': secs, 'all_parts': full, 'whole_exam': [x['part'] for x in parts] == full and not profile.get('unit_test'),
