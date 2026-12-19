@@ -149,12 +149,14 @@ def frq_directions(p, n, note=''):
             else '<p><b>NO CALCULATOR IS ALLOWED FOR THIS PART.</b></p>' if p.get('calculator') is False and p.get('math', True)
             else '<p>%s</p>' % note if note else '')
     read = ('<p>The time includes a %d-minute reading period. You may start writing at any time.</p>' % p['reading_min']) if p.get('reading_min') else ''
-    if p.get('essay'):   # #72 English: essays, no lettered parts
-        return ('<p><b>Directions:</b> Write each essay on paper. Start each essay on a new page and write its question number '
-                '(<b>1</b>, <b>2</b>, <b>3</b>) at the top. At the end of the test you take photos of your pages and upload them in the app.</p>'
+    if p.get('essay'):   # #74 English is fully digital like the real exam: each essay TYPED in the app (no spell check)
+        return ('<p><b>Directions:</b> Type each essay in the box beside its question; the question and its sources stay on the left. '
+                'There is no spell check or autocorrect, as on the real exam. Your essay is saved as you type. '
+                'Move between the questions with <b>Back</b> and <b>Next</b>; plan your own time for each essay.</p>'
                 + calc + read)
-    return ('<p><b>Directions:</b> Write your answers on paper. Start each question on a new page and label every part, for example '
-            '<b>1(a)</b>, <b>1(b)</b>. Show your work. At the end of the test you take photos of your pages and upload them in the app.</p>'
+    return ('<p><b>Directions:</b> Write your answers on paper, then take photos and upload them. Start each question on a new page and '
+            'label every part, for example <b>1(a)</b>, <b>1(b)</b>. Show your work. At the end of the test the app asks for the photos of '
+            'your pages, question by question.</p>'
             + calc + read)
 
 
@@ -191,7 +193,10 @@ def expand_ap(profile, bank):
                 o['annotate'] = True
                 if pp.get('reading_min'):
                     o['reading_min'] = pp['reading_min']
-                o['directions_html'] = frq_directions(dict(pp, math=math, essay=bool(re.search(r'English', P['subject']))), pp.get('n'), P.get('calculator_note', ''))
+                essay = bool(re.search(r'English', P['subject']))
+                if essay:
+                    o['typed'] = True    # #74 essays typed in the app (Bluebook); photos only as a fallback
+                o['directions_html'] = frq_directions(dict(pp, math=math, essay=essay), pp.get('n'), P.get('calculator_note', ''))
             sp.append(o)
         if sp:
             secs.append({'id': s['id'], 'title': s['title'], 'kind': s['kind'], 'weight': s.get('weight'), 'parts': [x['part'] for x in sp]})
@@ -215,7 +220,15 @@ def expand_ap(profile, bank):
     profile['pause_allowed_between_parts'] = True
     profile.setdefault('question_font', 'serif')              # #72 Bluebook look as SAT: question text + choices in a serif face
     profile.setdefault('annotate_label', 'Highlights & Notes')
-    profile['ap'] = {'profile_id': pid, 'subject': P['subject'], 'format': P.get('format', ''),
+    # #74 N4 an old exam (2012-2018) kept exactly as printed: one short line on the card, the Directions and the teacher pages
+    fmt_note = ''
+    yr = re.search(r'Practice Exam (20\d\d)\b', profile.get('title') or '')
+    if yr and int(yr.group(1)) <= 2018 and not profile.get('unit_test'):
+        mcq_parts = [x['part'] for x in parts if x['kind'] == 'mcq']
+        n_mcq = len([q for q in qs if q.get('part') in mcq_parts and q.get('type') != 'frq'])
+        fmt_note = ('Older format: reading questions only (no writing/revision questions)' if not math and re.search(r'English', P['subject'])
+                    else 'Practice exam from %s (older format: %d multiple-choice questions)' % (yr.group(1), n_mcq))
+    profile['ap'] = {'profile_id': pid, 'format_note': fmt_note, 'subject': P['subject'], 'format': P.get('format', ''),
                      'key_status': profile.get('key_status', 'official'), 'unit_test': bool(profile.get('unit_test')),
                      'sections': secs, 'all_parts': full, 'whole_exam': [x['part'] for x in parts] == full and not profile.get('unit_test'),
                      'scoring': sc, 'units': P.get('units') or {}, 'frq_points': P.get('frq_points') or [],

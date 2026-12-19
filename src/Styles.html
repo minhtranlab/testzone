@@ -887,4 +887,21 @@ table.rub ul, .rub-dr ul { margin: 4px 0; padding-left: 18px; }
 .rub-dr summary, .frq-ref summary { cursor: pointer; font-weight: 600; color: #2b5d8f; font-size: 13.5px; }
 .rub-dr { font-size: 13.5px; margin-top: 4px; } .rub-dr p { margin: 6px 0 2px; }
 .frq-ref { margin: 4px 0 16px; font-size: 13.5px; border: 1px solid #e3e6ea; border-radius: 6px; padding: 6px 10px; background: #fbfcfd; }
+/* #74 AP Lang essays typed in the app (Bluebook): sources left, a plain typing box right; teacher / review: the essay text */
+.q.frq-typed .q-side { display: flex; flex-direction: column; }
+.essay-wrap { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 320px; margin-top: 8px; }
+.essay-lbl { font: 600 14px "Noto Sans", system-ui, sans-serif; color: #3b4a5c; margin-bottom: 6px; }
+.essay-in { flex: 1 1 auto; width: 100%; box-sizing: border-box; min-height: 300px; resize: none; border: 1.5px solid #9aa5b4; border-radius: 6px; padding: 12px 14px;
+  font: 17px/1.6 "Noto Serif", Georgia, serif; color: #111; background: #fff; -webkit-user-select: text; user-select: text; }
+.essay-in:focus { outline: none; border-color: #2b6cb0; box-shadow: 0 0 0 2px rgba(43,108,176,.18); }
+.essay-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 6px; font: 13.5px "Noto Sans", system-ui, sans-serif; color: #5a6b7d; flex-wrap: wrap; }
+.essay-ph { font-size: 13px; color: #2b5d8f; text-decoration: underline; padding: 4px 2px; }
+.essay-ph-note[hidden] { display: none; }
+.frq-essay-h { font: 700 12px system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; color: #4a5a6a; margin: 4px 0 8px; }
+.frq-essay { background: #fff; border: 1px solid #dde1e7; border-radius: 6px; padding: 16px 18px; white-space: pre-wrap; overflow-wrap: anywhere; font: 17px/1.65 "Noto Serif", Georgia, serif; color: #111; margin-bottom: 14px; }
+.fmt-note, .fc-fmt { color: #5a4a00; background: #fbf6e3; border: 1px solid #eadca8; border-radius: 6px; padding: 5px 10px; font: 13.5px/1.4 "Noto Sans", system-ui, sans-serif; margin: 6px 0 10px; }
+.fc-fmt { display: inline-block; font-size: 12px; padding: 2px 8px; margin: 4px 0 0; }
+@media (max-width: 860px) { .essay-wrap { min-height: 360px; } }
+.frq-src-fold { margin: 0 0 12px; border: 1px solid #dde1e7; border-radius: 6px; padding: 6px 10px; background: #fbfcfd; }
+.frq-src-fold > summary { cursor: pointer; font: 600 14px "Noto Sans", system-ui, sans-serif; color: #2b5d8f; }
 </style>

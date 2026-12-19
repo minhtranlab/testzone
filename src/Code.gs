@@ -723,7 +723,7 @@ function getTestRun_(code, formId, opts) {
     copy = newCopyToken_();
     if (open.length) {
       session = open[open.length - 1];
-      state = parseState_(session);
+      state = essaysIntoState_(session, parseState_(session), fd);     // #74 typed essays back from their own rows
       resumed = true;
       updateRow_('Sessions', session._row, { copy_token: copy }); // this window is now the live copy; older ones stop (N1)
     } else {
@@ -1059,9 +1059,11 @@ function autosaveRun_(code, sessionId, payload) {
     cleanEvents_(String(session.form_id), payload.events);
     var nowMs = Date.now();
     var limits = limitsFor_(String(session.form_id));
+    var essays = pickEssays_(payload.state);                             // #74 typed essays: own rows, not in the state cell
     var state = mergeState_(serverState, payload.state, sessionStartMs_(session), nowMs, limits, payload.events);
     if (seq) state.save_seq = { c: mine, n: seq };
     cleanAnswers_(String(session.form_id), state);
+    storeEssays_(session, serverState, state, essays, nowMs, limits);
     var logRows = trackSittings_(session, serverState, state, payload.events, nowMs, limits, !!payload.pause);
     var evSaved = storeEvents_(session, payload);
     var route = null;
@@ -1474,9 +1476,11 @@ function submitRun_(code, sessionId, payload) {
     var nowMs = Date.now();
     var prevState = parseState_(session);
     var limits = limitsFor_(String(session.form_id));
+    var essays = pickEssays_(payload.state);                             // #74
     var state = mergeState_(prevState, payload.state, sessionStartMs_(session), nowMs, limits, payload.events);
     if (Number(payload.seq)) state.save_seq = { c: String(payload.copy || ''), n: Number(payload.seq), submit: true };
     cleanAnswers_(String(session.form_id), state);
+    storeEssays_(session, prevState, state, essays, nowMs, limits);
     var all = fullEvents_(session, payload);
     var logRows = trackSittings_(session, prevState, state, all, nowMs, limits, false);
     var evSaved = storeEvents_(session, payload);

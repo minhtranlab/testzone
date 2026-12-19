@@ -261,7 +261,8 @@
     c.innerHTML = '<div class="fc-head"><h2>' + esc(cardTitle(f.exam, f.title)) + '</h2><span class="fc-time">' + hmin(total) + '</span></div>' +
       (f.assigned ? '<div class="fc-assigned">Assigned by your teacher</div>' : '') +
       (f.key_status === 'unofficial' ? '<div class="fc-unoff" title="The questions are official; the answer key was made by our team.">Unofficial answer key</div>' : '') +   // #64
-      (f.unit_test ? '<div class="fc-unit">Unit test · % and points</div>' : '');
+      (f.unit_test ? '<div class="fc-unit">Unit test · % and points</div>' : '') +
+      (f.format_note ? '<div class="fc-fmt">' + esc(f.format_note) + '</div>' : '');   // #74 N4
     if (f.assigned) { c.classList.add('assigned'); c.dataset.scope = scope; }
     var open = f.attempts.filter(function (a) { return a.status === 'in_progress' || a.status === 'paused'; }).pop();
     var done = f.attempts.filter(function (a) { return a.status === 'completed' || a.status === 'timeout'; });
@@ -479,7 +480,19 @@
   function initIntegrity() {
     var editable = function (t) { return t && t.closest && t.closest('input, textarea, [contenteditable="true"]'); };
     document.addEventListener('contextmenu', function (e) { if (!igActive()) return; e.preventDefault(); igLog('context_attempt'); }, true);
-    ['copy', 'cut'].forEach(function (k) { document.addEventListener(k, function (e) { if (!igActive()) return; e.preventDefault(); igLog('copy_attempt'); }, true); });
+    var inEssay = function (t) { return t && t.closest && t.closest('.essay-in'); };
+    ['copy', 'cut'].forEach(function (k) { document.addEventListener(k, function (e) {
+      if (!igActive()) return;
+      var es = inEssay(e.target);                                 // #74 moving text inside one's own essay is editing, not copying the test
+      if (es) { IG.clip = es.value.slice(es.selectionStart, es.selectionEnd); return; }
+      e.preventDefault(); igLog('copy_attempt');
+    }, true); });
+    document.addEventListener('paste', function (e) {           // #74 the essay box takes only text cut / copied from an essay of this test
+      if (!igActive() || !inEssay(e.target)) return;
+      var t = ''; try { t = (e.clipboardData || window.clipboardData).getData('text'); } catch (x) {}
+      if (t && IG.clip && t.replace(/\r\n?/g, '\n') === IG.clip.replace(/\r\n?/g, '\n')) return;
+      e.preventDefault(); igLog('copy_attempt'); toast('Only text from your own essay can be pasted here.', 3000);
+    }, true);
     document.addEventListener('dragstart', function (e) { if (!igActive() || editable(e.target)) return; e.preventDefault(); }, true);
     document.addEventListener('keydown', function (e) {
       if (!igActive() || editable(e.target)) return;
@@ -624,6 +637,8 @@
   }
 
   /* ================= directions / transition / break ================= */
+  /** #74 N4 an older exam kept as printed: "Practice exam from 2014 (older format: 45 multiple-choice questions)". */
+  function fmtNote() { return (A.profile && A.profile.ap && A.profile.ap.format_note) || ''; }
   function partNumberLabel(p) { var i = A.st.seq_parts.indexOf(p); return i + 1; }
   function renderDirections() {
     view('v-directions');
@@ -634,7 +649,9 @@
     var ci = (A.cardInfo || {})[A.st.form_id + '|' + ((A.test && A.test.session && A.test.session.scope) || 'full')], firstPart = A.st.seq_parts.indexOf(d.part) === 0 && !Object.keys(A.st.part_starts || {}).length;
     var overview = ci && firstPart ? '<div class="test-overview"><div class="to-h"><b>' + esc(ci.title) + '</b><span class="fc-time">' + esc(ci.total) + '</span></div>' + ci.lines + '</div>' : '';
     $('#v-directions').innerHTML = '<div class="page dir-page">' + overview + '<h1>' + esc(d.title || 'Part ' + d.part) + '</h1>' +
-      (d.kind === 'frq' ? '<div class="frq-paper"><b>Free response on paper.</b> Read each question here and write your answers on paper. At the end of the test you take photos of your pages and upload them.</div>' : '') +
+      (d.kind === 'frq' ? (d.typed ? '<div class="frq-paper frq-typed-note"><b>Type your essays in the app.</b> Each question has its own typing box (no spell check). Your essays are saved as you type.</div>'
+        : '<div class="frq-paper"><b>Free response on paper.</b> Write your answers on paper, then take photos and upload them. The app asks for the photos at the end of the test.</div>') : '') +
+      (fmtNote() ? '<p class="fmt-note">' + esc(fmtNote()) + '</p>' : '') +
       '<div class="part-facts"><div><b>' + n + '</b>questions</div><div><b>' + fmt(d.time_limit_sec * 1000) + '</b>time</div><div><b>' + (d.calculator ? 'Yes' : 'No') + '</b>calculator</div></div>' +
       '<div class="dir-text">' + (d.directions_html || '') + '</div>' +
       '<p class="lead">The timer starts when you click <b>Begin</b>. Once you leave this ' + word() + ' you cannot come back to it.</p>' +
@@ -694,7 +711,7 @@
       '<button class="btn-blue" id="btn-cont" type="button">' + (canPause ? 'Start ' + esc(nextName) + ' Now' : 'Continue') + '</button>' +
       (canPause ? '<button class="btn-outline" id="btn-pause" type="button">Save and Continue Later</button>' : '') + '</div></div>';
     $('#btn-cont').onclick = function () { A.st.phase = 'directions'; persist(); renderDirections(); };
-    var bp = $('#btn-pause');
+    var bp = $('#btn-pause', $('#v-transition'));                      // #74 (see renderBreak)
     if (bp) bp.onclick = function () { saveForLater([bp, $('#btn-cont')], nextName); };
   }
   /** Scheduled break between sections (SAT: 10 min after Reading and Writing). The next section starts only when the
@@ -714,7 +731,7 @@
       (canPause ? '<p class="lead">Need to stop for today? Select <b>Save and Continue Later</b>. Your answers so far are saved, and you can start ' +
         esc(nextName) + ' another day from My Tests. (A test taken in two sittings is marked on your result.)</p>' : '') + '</div></div>';
     $('#btn-resume').onclick = function () { A.st.break_until = null; A.st.phase = 'directions'; persist(); renderDirections(); };
-    var bp = $('#btn-pause');
+    var bp = $('#btn-pause', $('#v-break'));                           // #74 this screen's button (the part-change screen may hold another #btn-pause)
     if (bp) bp.onclick = function () { saveForLater([bp, $('#btn-resume')], nextName); };
     tickBreak();
   }
@@ -822,15 +839,30 @@
     var before = (q.figures || []).filter(function (f) { return f.position !== 'after_stem'; }).map(figHtml).join('');
     var after = (q.figures || []).filter(function (f) { return f.position === 'after_stem'; }).map(figHtml).join('');
     var pages = (q.pages || []).map(function (f) { return '<div class="q-fig frq-page"><img src="' + f.src + '" alt="' + esc(f.alt || 'page') + '"' + (f.width ? ' style="width:' + Number(f.width) + 'px"' : '') + '></div>'; }).join('');
-    var body = '<div class="q-text">' + pages + before + '<div class="stem">' + (q.stem_html || '') + '</div>' + after + '</div>' + frqPartsHtml(q);
-    if (!view) {
+    var pagesV = view && q.typed && (q.pages || []).length ? '<details class="frq-src-fold"><summary>Sources (' + q.pages.length + (q.pages.length === 1 ? ' page' : ' pages') + ')</summary>' + pages + '</details>' : pages;   // #74 scoring a typed essay: rubric rows near the top
+    var body = '<div class="q-text">' + pagesV + before + '<div class="stem">' + (q.stem_html || '') + '</div>' + after + '</div>' + frqPartsHtml(q);
+    if (!view && isTyped(q)) {                                         // #74 AP Lang: typed like the real (digital) exam — sources left, typing box right
+      box.className = 'q frq split frq-typed';
+      var ps0 = A.st.parts[q.part] || {}, ph0 = !!(ps0.essay_photo || {})[q.qid], txt0 = essayText(q), eid = 'es-' + String(q.qid).replace(/[^A-Za-z0-9_-]/g, '');
+      box.innerHTML = '<div class="q-pass frq-src"><div class="q-text">' + pages + before + '<div class="stem">' + (q.stem_html || '') + '</div>' + after + '</div></div><div class="q-divider"></div>' +
+        '<div class="q-side">' + head + '<div class="essay-wrap"><label class="essay-lbl" for="' + eid + '">Your essay for Question ' + esc(String(frqNo(q))) + '</label>' +
+        '<textarea class="essay-in" id="' + eid + '" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-gramm="false" data-enable-grammarly="false" aria-label="Your essay for Question ' + esc(String(frqNo(q))) + '"></textarea>' +
+        '<div class="essay-foot"><span class="essay-wc">' + wordsLabel(txt0) + '</span><button type="button" class="btn-plain essay-ph">' + (ph0 ? 'Type it here instead' : 'Upload photos instead') + '</button></div>' +
+        '<div class="frq-paper essay-ph-note"' + (ph0 ? '' : ' hidden') + '>You chose photos for this essay: write it on paper. The app asks for the photos at the end of the test.</div></div></div>';
+      $('.essay-in', box).value = txt0;
+      bindEssay(q, box);
+      bindDivider(box);
+    } else if (!view) {
       var lab0 = ((q.frq_parts || [])[0] || {}).label || 'a';
-      box.innerHTML = head + body + (q.rubric_rows ? '<div class="frq-paper"><b>Write your essay on paper.</b> Write <b>' + frqNo(q) + '</b> at the top of each page. '
-          : '<div class="frq-paper"><b>Write your answer on paper.</b> Label every part, for example <b>' + frqNo(q) + '(' + esc(lab0) + ')</b>. ') +
-        'At the end of the test you take photos of your pages and upload them here.</div>';
+      box.innerHTML = head + body + (q.rubric_rows ? '<div class="frq-paper"><b>Write your essay on paper, then take photos and upload them.</b> Write <b>' + frqNo(q) + '</b> at the top of each page. '
+          : '<div class="frq-paper"><b>Write your answers on paper, then take photos and upload them.</b> Label every part, for example <b>' + frqNo(q) + '(' + esc(lab0) + ')</b>. ') +
+        'The app asks for the photos at the end of the test.</div>';      // #74 N2 Calc / Precalc / Econ stay on paper (iPad too)
     } else {
       var ph = (q.photos || []).length ? q.photos.map(function (id, k) { return '<figure class="frq-ph" data-pid="' + esc(id) + '"><figcaption>Page ' + (k + 1) + '</figcaption><img alt="Page ' + (k + 1) + ' of ' + esc(q.code || '') + '"></figure>'; }).join('')
-        : '<p class="frq-none">No photos were uploaded for this question.</p>';
+        : q.typed ? '' : '<p class="frq-none">No photos were uploaded for this question.</p>';
+      if (q.typed) ph = '<div class="frq-essay-h">' + wordsLabel(q.essay || '') + (q.essay_saved_at ? ' · saved ' + esc(q.essay_saved_at) : '') + '</div>' +   // #74 the typed essay
+        (String(q.essay || '').trim() ? '<div class="frq-essay">' + esc(q.essay) + '</div>' : '<p class="frq-none">No essay was typed for this question.</p>') +
+        ((q.photos || []).length ? '<div class="frq-ph-h">Photos</div>' + ph : '');
       var foot = T ? '<div class="frq-save-row"><label>Scored by <input class="frq-by" maxlength="40" value="' + esc(frqBy()) + '"></label><button type="button" class="btn-blue frq-save">Save scores</button>' +
                      '<span class="frq-st">' + (q.scored_by ? 'Scored by ' + esc(q.scored_by) + ' · ' + esc(q.scored_at || '') : 'Not scored yet') + '</span></div>' : '';
       box.innerHTML = '<div class="q-pass frq-photos"><div class="frq-ph-h">' + (T ? 'Student\'s' : 'Your') + ' work · ' + esc(q.code || '') + '</div>' + ph + '</div><div class="q-divider"></div><div class="q-side">' + head + body + foot + '</div>';
@@ -840,6 +872,33 @@
     }
     $('.q-mark', box).onclick = function () { toggleMark(q.qid); };
     return box;
+  }
+  /** #74 typed essays (AP Lang): the text lives in the part's state (essay {qid: text}, essay_t {qid: ms into the part}) → this
+   *  device first (persist), then the numbered autosave (resend-safe); the server keeps it in its own private rows. */
+  function isTyped(q) { return !!(q && (q.typed || (A.parts && A.parts[q.part] && A.parts[q.part].typed && q.type === 'frq'))); }
+  function essayText(q) { var ps = A.st && A.st.parts && A.st.parts[q.part]; return (ps && ps.essay && ps.essay[q.qid]) || ''; }
+  function wordCount(t) { var m = String(t || '').trim().match(/\S+/g); return m ? m.length : 0; }
+  function wordsLabel(t) { var n = wordCount(t); return n + (n === 1 ? ' word' : ' words'); }
+  function bindEssay(q, box) {
+    var ta = $('.essay-in', box), wc = $('.essay-wc', box), tLocal = null, tSave = null;
+    ta.addEventListener('input', function () {
+      if (!A.st || A.view || A.dead || A.ending || A.st.current_part !== q.part || A.st.ended[q.part]) return;
+      var ps = A.st.parts[q.part]; ps.essay = ps.essay || {}; ps.essay_t = ps.essay_t || {};
+      ps.essay[q.qid] = ta.value;
+      var st0 = A.st.part_starts[q.part]; ps.essay_t[q.qid] = st0 ? Math.max(0, Math.round(serverNow() - st0)) : 0;
+      wc.textContent = wordsLabel(ta.value);
+      clearTimeout(tLocal); tLocal = setTimeout(function () { persist(); }, 300);            // this device at once
+      clearTimeout(tSave); tSave = setTimeout(function () { autosave(); }, 3000);            // the server when typing pauses
+      if (Date.now() - (A.essaySavedAt || 0) > 20000) { A.essaySavedAt = Date.now(); autosave(); }   // and at least every 20 s while typing
+    });
+    ta.addEventListener('blur', function () { clearTimeout(tLocal); if (A.st && !A.view) persist(); });
+    var pb = $('.essay-ph', box), note = $('.essay-ph-note', box);
+    pb.onclick = function () {
+      var ps = A.st.parts[q.part]; ps.essay_photo = ps.essay_photo || {};
+      if (ps.essay_photo[q.qid]) delete ps.essay_photo[q.qid]; else ps.essay_photo[q.qid] = true;
+      var on = !!ps.essay_photo[q.qid]; pb.textContent = on ? 'Type it here instead' : 'Upload photos instead'; note.hidden = !on;
+      log('essay_photo', q.qid, on ? 'on' : 'off'); persist(); autosave();
+    };
   }
   function frqBy() { try { return localStorage.getItem('tz_frq_by') || ''; } catch (e) { return ''; } }
   var PHC = {};                                                        // photo id → data URL (this page only)
@@ -909,7 +968,10 @@
   A.upState = function () { return UP ? { pending: upPending(), items: JSON.parse(JSON.stringify(UP.items, function (k, v) { return k === 'thumb' ? undefined : v; })), can: UP.can } : null; };
   function frqTestList() {
     var out = [];
-    A.st.seq_parts.forEach(function (p) { if ((A.parts[p] || {}).kind === 'frq') qlist(p).forEach(function (q) { out.push({ qid: q.qid, code: 'Question ' + frqNo(q) }); }); });
+    A.st.seq_parts.forEach(function (p) { if ((A.parts[p] || {}).kind === 'frq') qlist(p).forEach(function (q) {
+      if (isTyped(q) && !((A.st.parts[p] || {}).essay_photo || {})[q.qid]) return;        // #74 typed in the app: no photos needed
+      out.push({ qid: q.qid, code: 'Question ' + frqNo(q) });
+    }); });
     return out;
   }
   /** The last part has ended: the test's FRQ photos first (if it has free response), then Submit. */
@@ -1091,6 +1153,7 @@
   function apScoreHtml(res) {
     var a = res.ap, T = !!res.teacher, h = '<div class="res-score ap-score">';
     if (a.key_status === 'unofficial') h += '<div class="ap-unoff">Unofficial answer key</div>';
+    if (a.format_note) h += '<div class="fmt-note">' + esc(a.format_note) + '</div>';                     // #74 N4
     if (a.whole && !a.unit_test) {
       h += '<div class="ap-big"><div class="est-lbl">AP score' + (T && a.scoring_status === 'estimate' ? ' (estimated conversion)' : '') + '</div>' +
         (a.score ? '<div class="ap-5">' + a.score + '</div>' : '<div class="ap-wait">' + (a.has_frq ? (T ? 'Score the free response to get the AP score' : 'Your teacher is scoring the free response') : '—') + '</div>') +
@@ -1107,7 +1170,7 @@
       h += '<div class="sec-card frq-card"><div class="sec-t">Free response</div><div class="sec-raw"><b>' + a.frq_points + '/' + a.frq_max + '</b> points' + (a.all_scored ? '' : ' so far') + '</div><table class="frq-tab">' +
         a.frq.map(function (x) {
           return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + (x.points === null ? '<span class="muted">not scored</span>' : x.points + ' / ' + x.max + (x.scored ? '' : ' <span class="muted">(part)</span>')) + '</td>' +
-            '<td class="muted">' + x.photos + (x.photos === 1 ? ' photo' : ' photos') + '</td><td><button type="button" class="btn-plain frq-open" data-q="' + esc(x.qid) + '">' + (T ? (x.scored ? 'Open' : 'Score') : 'Open') + '</button></td></tr>' +
+            '<td class="muted">' + (x.typed ? x.words + (x.words === 1 ? ' word' : ' words') + (x.photos ? ' · ' + x.photos + (x.photos === 1 ? ' photo' : ' photos') : '') : x.photos + (x.photos === 1 ? ' photo' : ' photos')) + '</td><td><button type="button" class="btn-plain frq-open" data-q="' + esc(x.qid) + '">' + (T ? (x.scored ? 'Open' : 'Score') : 'Open') + '</button></td></tr>' +
             (!T && x.parts.some(function (p) { return p.note; }) ? '<tr class="frq-notes"><td></td><td colspan="3">' + x.parts.filter(function (p) { return p.note; }).map(function (p) { return '<div>(' + esc(p.label) + ') ' + esc(p.note) + '</div>'; }).join('') + '</td></tr>' : '');
         }).join('') + '</table>' + (a.scored_by ? '<div class="muted frq-by-l">Scored by ' + esc(a.scored_by) + ' · ' + esc(a.scored_at || '') + '</div>' : '') + '</div>';
     }
@@ -1290,7 +1353,7 @@
   function gridHtml(withCurrent) {
     var ps = pst(), cur = pst().cur;
     return qlist().map(function (q, i) {
-      var cls = 'gcell' + (ps.ans[q.qid] || q.type === 'frq' ? ' ans' : '') + (ps.mark[q.qid] ? ' mk' : '') + (withCurrent && i === cur ? ' cur' : '');
+      var cls = 'gcell' + (ps.ans[q.qid] || (q.type === 'frq' && (!isTyped(q) || essayText(q))) ? ' ans' : '') + (ps.mark[q.qid] ? ' mk' : '') + (withCurrent && i === cur ? ' cur' : '');
       return '<button type="button" class="' + cls + '" data-i="' + i + '"><svg class="pin"><use href="#i-pin"/></svg>' + qNo(q) + '<svg class="flag"><use href="#i-flag"/></svg></button>';
     }).join('');
   }
@@ -1324,7 +1387,7 @@
     var isFrq = d.kind === 'frq', unanswered = l.filter(function (q) { return q.type !== 'frq' && !ps.ans[q.qid]; }).length, marked = l.filter(function (q) { return ps.mark[q.qid]; }).length;
     $('#v-review').innerHTML = '<div class="page"><h1>Check Your Work</h1>' +
       '<p class="lead">You can go back to any question in this ' + word() + ' until time runs out or you click <b>Next</b>. ' +
-      (isFrq ? '<br>Free response: you write on paper and upload photos at the end of the test' : unanswered ? '<br><b>' + unanswered + '</b> unanswered' : '<br>All questions answered') + (marked ? ' · <b>' + marked + '</b> marked for review' : '') + '.</p>' +
+      (isFrq ? (d.typed ? '<br>Essays: ' + l.filter(function (q) { return essayText(q).trim(); }).length + ' of ' + l.length + ' typed' : '<br>Free response: you write on paper and upload photos at the end of the test') : unanswered ? '<br><b>' + unanswered + '</b> unanswered' : '<br>All questions answered') + (marked ? ' · <b>' + marked + '</b> marked for review' : '') + '.</p>' +
       '<div class="card"><div class="pop-head" style="border:0;padding-bottom:4px">' + esc(d.title || 'Part ' + d.part) + ' Questions</div>' +
       '<div class="legend">' + legendHtml(false) + '</div><div class="grid" id="rev-grid">' + gridHtml(false) + '</div></div></div>';
     $$('#rev-grid .gcell').forEach(function (b) { b.onclick = function () { goTo(+b.getAttribute('data-i'), true); }; });

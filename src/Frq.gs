@@ -19,11 +19,17 @@ var FRQ_SESSION_COLS = ['frq_points', 'ap_composite', 'ap_score', 'frq_scored_by
 var FRQ_FOLDER_NAME = 'Test Zone - FRQ Photos';
 var FRQ_MAX_B64 = 9000000;          // ≈ 6.5 MB picture (the page sends ≈ 0.3–0.8 MB JPEGs)
 var FRQ_MAX_PHOTOS = 12;            // per question
+/* #74 AP English Language is fully digital (like the real exam): essays are TYPED in the app. Tab FRQ_Essays = one row per
+ * typed essay (private Sheet, never public): the newest text, words, saved at. The text leaves the attempt's state (one Sheet cell
+ * holds the whole state; three long essays + highlights would not fit) at every save and comes back into the state on resume. */
+var FRQ_ESSAY_TAB = 'FRQ_Essays';
+var FRQ_ESSAY_HEADERS = ['session_id', 'student_code', 'form_id', 'qid', 'text', 'words', 'chars', 'saved_at'];
+var ESSAY_MAX_CHARS = 40000;        // one Sheet cell holds 50 000
 
 /* ---------------- tabs ---------------- */
 function ensureFrqTabs_() {
   var out = [];
-  [[FRQ_PHOTO_TAB, FRQ_PHOTO_HEADERS], [FRQ_SCORE_TAB, FRQ_SCORE_HEADERS]].forEach(function (t) {
+  [[FRQ_PHOTO_TAB, FRQ_PHOTO_HEADERS], [FRQ_SCORE_TAB, FRQ_SCORE_HEADERS], [FRQ_ESSAY_TAB, FRQ_ESSAY_HEADERS]].forEach(function (t) {
     var sh = ss_().getSheetByName(t[0]);
     if (sh) { out.push(t[0] + ' kept'); return; }
     sh = ss_().insertSheet(t[0]);
@@ -44,6 +50,72 @@ function frqPhotoRows_(sessionId, all) {
     .sort(function (a, b) { return (Number(a.ord) || 0) - (Number(b.ord) || 0) || a._row - b._row; });
 }
 function frqScoreRows_(sessionId) { return frqTabRows_(FRQ_SCORE_TAB, sessionId); }
+
+/* ---------------- #74 typed essays ---------------- */
+function isTypedPart_(profile, part) { var d = partDef_(profile, part); return !!(d && d.kind === 'frq' && d.typed); }
+function essayWords_(t) { var m = String(t || '').trim().match(/\S+/g); return m ? m.length : 0; }
+/** What may be stored: text only, line ends as \n, no control characters, ≤ ESSAY_MAX_CHARS. null = not text. */
+function cleanEssay_(v) {
+  if (typeof v !== 'string') return null;
+  return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, ESSAY_MAX_CHARS);
+}
+function essayMap_(sessionId) {
+  var m = {};
+  frqTabRows_(FRQ_ESSAY_TAB, sessionId).forEach(function (r) {
+    m[String(r.qid)] = { text: r.text === null || r.text === undefined ? '' : String(r.text), words: Number(r.words) || 0, saved_at: dateStr_(r.saved_at), _row: r._row };
+  });
+  return m;
+}
+/** Before the merge (a late part's answers are rebuilt from the server copy): the essays the page sent, out of the state. */
+function pickEssays_(clientState) {
+  var out = {};
+  if (!clientState || !clientState.parts || typeof clientState.parts !== 'object') return out;
+  Object.keys(clientState.parts).forEach(function (p) {
+    var ps = clientState.parts[p]; if (!ps || typeof ps !== 'object') return;
+    if (ps.essay && typeof ps.essay === 'object') out[p] = { text: ps.essay, t: ps.essay_t && typeof ps.essay_t === 'object' ? ps.essay_t : {} };
+    delete ps.essay; delete ps.essay_t;
+  });
+  return out;
+}
+/** autosave / submit: store the typed essays (newest text per question). Taken while the part is open on the server, and only
+ *  text written in time: the page's own clock for the last keystroke (t = ms into the part, like answer events) ≤ the part's
+ *  time, or the save arriving within the time + LATE_GRACE_MS. A resent save writes nothing new (same text). Returns rows written. */
+function storeEssays_(session, serverState, state, picked, nowMs, limits) {
+  var parts = Object.keys(picked || {}); if (!parts.length) return 0;
+  var profile = profileOf_(session), fd = formDataRaw_(String(session.form_id)); if (!fd || !profile) return 0;
+  var ended = (serverState && serverState.ended) || {}, starts = (state && state.part_starts) || {}, have = null, add = [], n = 0, now = nowIso_();
+  parts.forEach(function (p) {
+    if (ended[p] || !isTypedPart_(profile, p)) return;
+    var lim = (Number(limits[p]) || 0) * 1000, start = Number(starts[p]) || 0, es = picked[p].text, et = picked[p].t;
+    Object.keys(es).forEach(function (qid) {
+      var q = fd.questions.filter(function (x) { return x.qid === qid && String(x.part) === p && x.type === 'frq'; })[0]; if (!q) return;
+      var text = cleanEssay_(es[qid]); if (text === null) return;
+      var t = Number(et[qid]);
+      if (lim && start && nowMs > start + lim + LATE_GRACE_MS && !(et[qid] !== undefined && !isNaN(t) && t <= lim + 1000)) return;   // late, no in-time evidence
+      have = have || essayMap_(session.session_id);
+      var r = have[qid];
+      if (r && r.text === text) return;
+      if (!r && !text) return;
+      var f = { text: txt_(text), words: essayWords_(text), chars: text.length, saved_at: now };
+      if (r) { updateRow_(FRQ_ESSAY_TAB, r._row, f); r.text = text; }
+      else add.push(Object.assign({ session_id: String(session.session_id), student_code: normCode_(session.student_code), form_id: String(session.form_id), qid: qid }, f));
+      n++;
+    });
+  });
+  if (add.length) { if (!ss_().getSheetByName(FRQ_ESSAY_TAB)) ensureFrqTabs_(); appendObjects_(FRQ_ESSAY_TAB, add); }
+  return n;
+}
+/** Resume (any device): the stored essays back into the state the page gets. */
+function essaysIntoState_(session, state, fd) {
+  if (!state || !state.parts || !fd) return state;
+  var m = essayMap_(session.session_id), ids = Object.keys(m); if (!ids.length) return state;
+  ids.forEach(function (qid) {
+    var q = fd.questions.filter(function (x) { return x.qid === qid; })[0]; if (!q) return;
+    var ps = state.parts[q.part] = state.parts[q.part] || { cur: 0, ans: {}, elim: {}, mark: {}, hl: {} };
+    (ps.essay = ps.essay || {})[qid] = m[qid].text;
+  });
+  return state;
+}
 
 /* ---------------- profile helpers ---------------- */
 function apOf_(profile) { return profile && profile.ap ? profile.ap : null; }
@@ -68,9 +140,14 @@ function cutScore_(cuts, comp) {
 /** Every FRQ question of a finished attempt as the review / go-over shows it (no scoring text for a student before release). */
 function frqReviewQs_(session, profile, fd, asTeacher) {
   var released = isYes_(session.frq_release), photos = frqPhotoRows_(session.session_id), scores = frqScoreRows_(session.session_id);
+  var essays = null;
   return frqQs_(fd, session, profile).map(function (q, i) {
     var o = clientQuestion_(q), no = frqNo_(q, i);
     o.code = 'FRQ ' + no; o.no = no; o.status = 'frq';
+    if (isTypedPart_(profile, q.part)) {                                // #74 the typed essay (the student's own; the teacher's to score)
+      essays = essays || essayMap_(session.session_id);
+      var e = essays[q.qid]; o.typed = true; o.essay = e ? e.text : ''; o.words = e ? e.words : 0; o.essay_saved_at = e ? e.saved_at : '';
+    }
     o.photos = photos.filter(function (r) { return String(r.qid) === q.qid; }).map(function (r) { return String(r.photo_id); });
     var last = null;
     o.frq_parts = (q.frq_parts || []).map(function (x) {
@@ -103,7 +180,7 @@ function apResult_(session, rows, profile, asTeacher) {
     var any = q.frq_parts.some(function (p) { return p.points !== null; });
     var pts = q.frq_parts.reduce(function (a, p) { return a + (p.points || 0); }, 0), mult = Number(mults[q.no - 1]);
     return { qid: q.qid, code: q.code, no: q.no, part: q.part, max: q.max_points, points: any ? pts : null, scored: !!done,
-             mult: isNaN(mult) || !mult ? 1 : mult, photos: q.photos.length, scored_by: q.scored_by || '', scored_at: q.scored_at || '',
+             mult: isNaN(mult) || !mult ? 1 : mult, photos: q.photos.length, typed: !!q.typed, words: q.words || 0, scored_by: q.scored_by || '', scored_at: q.scored_at || '',
              parts: q.frq_parts.map(function (p) { return { label: p.label, points: p.points, max: p.max_points, note: p.note }; }) };
   });
   var allScored = frq.length > 0 && frq.every(function (x) { return x.scored; });
@@ -111,7 +188,7 @@ function apResult_(session, rows, profile, asTeacher) {
   var whole = !!ap.whole_exam && scopeOf_(session) === 'full' && !ap.unit_test;
   var wMcq = right * mm, wFrq = frq.reduce(function (a, x) { return a + (x.points || 0) * x.mult; }, 0);
   var compMax = Math.round(n * mm + frq.reduce(function (a, x) { return a + x.max * x.mult; }, 0));
-  var out = { subject: ap.subject, key_status: ap.key_status || 'official', unit_test: !!ap.unit_test, whole: whole,
+  var out = { subject: ap.subject, format_note: ap.format_note || '', key_status: ap.key_status || 'official', unit_test: !!ap.unit_test, whole: whole,
               mcq: { right: right, n: n, mult: mm, weighted: round_(wMcq, 2) }, frq: frq, frq_points: frqPts, frq_max: frqMax,
               all_scored: allScored, released: isYes_(session.frq_release), has_frq: frq.length > 0,
               can_edit_photos: !asTeacher && frqCanEdit_(session) };
@@ -318,6 +395,7 @@ function ensureCols_(tab, cols) {
 function apCardInfo_(f, fe) {
   var ap = fe && fe.profile && fe.profile.ap; if (!ap) return;
   f.key_status = ap.key_status || 'official'; f.unit_test = !!ap.unit_test; f.subject = ap.subject || f.exam;
+  if (ap.format_note) f.format_note = ap.format_note;                  // #74 N4 older exam format
 }
 /** Teacher lists: 'todo' = an AP attempt with free response not scored yet, 'done' = scored, null = no free response. */
 function frqTodo_(s) {

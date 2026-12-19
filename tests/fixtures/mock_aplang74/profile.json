@@ -1,0 +1,32 @@
+{
+ "form_id": "MOCK-APLANG14",
+ "title": "Practice Exam 2014",
+ "ap_profile": "lang-2020",
+ "key_status": "official",
+ "part_overrides": {
+  "A": {
+   "n": 4,
+   "minutes": 8
+  },
+  "F": {
+   "n": 2,
+   "minutes": 20
+  }
+ },
+ "scoring": {
+  "status": "estimate",
+  "source": "made-up",
+  "mcq_multiplier": 1,
+  "frq_multipliers": [
+   1,
+   1,
+   1
+  ],
+  "cuts": {
+   "5": 9,
+   "4": 7,
+   "3": 5,
+   "2": 3
+  }
+ }
+}

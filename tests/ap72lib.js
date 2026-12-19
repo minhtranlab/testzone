@@ -23,7 +23,9 @@ async function qMetrics(page) {
       mjErr: b.querySelectorAll('mjx-merror, [data-mjx-error]').length, raw, broken, over: over.slice(0, 4), nOver: over.length,
       choices: b.querySelectorAll('.ch-row').length, imgCh, calc: !!(calcBtn && !calcBtn.classList.contains('hidden') && calcBtn.offsetParent),
       split: b.classList.contains('split'), passage: pass ? pass.textContent.length : 0, passLines: pass ? pass.querySelectorAll('span[style*="absolute"]').length : 0,
-      serif: getComputedStyle(b.querySelector('.stem') || b).fontFamily, frqParts: b.querySelectorAll('.frq-p').length, docOver: document.documentElement.scrollWidth > vw + 1 };
+      serif: getComputedStyle(b.querySelector('.stem') || b).fontFamily, frqParts: b.querySelectorAll('.frq-p').length, docOver: document.documentElement.scrollWidth > vw + 1,
+      typed: (() => { const t = b.querySelector('.essay-in'); return t ? { spell: t.getAttribute('spellcheck'), ac: t.getAttribute('autocorrect'), cap: t.getAttribute('autocapitalize'), w: Math.round(t.getBoundingClientRect().width), h: Math.round(t.getBoundingClientRect().height) } : null; })(),
+      paper: !!b.querySelector('.frq-paper:not([hidden])'), paperText: (b.querySelector('.frq-paper:not([hidden])') || {}).textContent || '' };
   });
 }
 
@@ -37,7 +39,7 @@ async function toQuestion(page, info) {
     }, null, { timeout: 60000 })).jsonValue();
     if (st === 'q' || st === 'upload' || st === 'result') { if (st === 'q') await H.waitMath(page); return st; }
     if (st === 'begin') {
-      if (info) info.push(await page.evaluate(() => ({ title: document.querySelector('#tb-title').textContent, text: document.querySelector('#v-directions').innerText })));
+      if (info) info.push(await page.evaluate(() => ({ title: document.querySelector('#tb-title').textContent, text: document.querySelector('#v-directions').innerText, fmt: (document.querySelector('#v-directions .fmt-note') || {}).textContent || '' })));
       const t0 = Date.now(); await page.click('#btn-begin'); await page.waitForSelector('#v-question.on .q.on', { timeout: 60000 }); await H.waitMath(page);
       if (info && info.length) info[info.length - 1].ms = Date.now() - t0;     // Begin → the part's questions built + typeset
       return 'q';
@@ -56,19 +58,22 @@ async function runStudent(page, E, G, code, formId, opts = {}) {
   await page.waitForSelector(sel);
   const btn = await page.$(sel + ' .actions .btn-blue');
   const cardTitle = await btn.evaluate(b => b.closest('.form-card').querySelector('h2').textContent);
+  const cardFmt = await btn.evaluate(b => (b.closest('.form-card').querySelector('.fc-fmt') || {}).textContent || '');   // #74 N4
   await btn.click();
-  const out = { qs: [], dirs: [], cardTitle };
+  const out = { qs: [], dirs: [], cardTitle, cardFmt };
   for (;;) {
     const where = await toQuestion(page, out.dirs);
-    if (where !== 'q') break;
+    if (where !== 'q') { out.end = where; break; }
     // every question of this part
     for (let guard = 0; guard < 200; guard++) {
       await page.waitForSelector('#v-question.on .q.on');
       if (opts.slow) await sleep(opts.slow);
       const m = await qMetrics(page); m.part = await page.evaluate(() => window.TZ.st.current_part);
       const q = byId[m.qid]; m.dataChoices = (q.choices || []).length; m.type = q.type || 'mcq';
-      if (opts.onQuestion) await opts.onQuestion(page, m, q);
       out.qs.push(m);
+      if (!out.sid) out.sid = await page.evaluate(() => window.TZ.st.session_id);
+      if (m.type === 'frq' && m.typed) { const t = opts.essay ? opts.essay(q) : 'Made-up essay for ' + q.qid + '. ' + 'The writer builds a line of reasoning. '.repeat(20); if (t) { await page.fill('#qwrap .q.on .essay-in', t); m.words = await page.textContent('#qwrap .q.on .essay-wc'); } }   // #74 typed essay
+      if (opts.onQuestion) await opts.onQuestion(page, m, q);
       if (m.type !== 'frq') { const L = opts.answer ? opts.answer(q) : q.key; if (L) await page.click('#qwrap .q.on .ch-row[data-l="' + (Array.isArray(L) ? L[0] : L) + '"] .ch'); }
       await page.click('#btn-next');
       await page.waitForSelector('#v-question.on .q.on, #v-review.on');
@@ -81,6 +86,7 @@ async function runStudent(page, E, G, code, formId, opts = {}) {
 
 /** "Upload your answers": one made-up photo per FRQ, wait until uploaded, Submit; returns the session id. */
 async function uploadAndSubmit(page, photo) {
+  if (await page.isVisible('#scr-result.on')) return { sid: await page.evaluate(() => window.TZ.lastSid || null), labels: [], none: true };   // #74 typed essays only: submitted, no photos
   const n = await page.$$eval('#v-upload .up-q', a => a.length);
   const labels = await page.$$eval('#v-upload .up-q h2 span:first-child', a => a.map(x => x.textContent));
   const ins = await page.$$('#v-upload .up-files input');

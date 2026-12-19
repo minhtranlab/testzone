@@ -57,9 +57,15 @@ const TC = 'TEACH-72R';
           if (m.imgCh.some(c => !c.left || !c.top)) why.push('graph choice letter not left/top');
           if (dev !== 'phone' && m.imgCh.some(c => c.w < 300)) why.push('graph choice < 300 px');
           if (part.layout === 'split' && !m.split) why.push('no split pane');
+          if (m.type === 'frq' && !!part.typed !== !!m.typed) why.push(part.typed ? 'no typing box' : 'typing box in a paper part');   // #74 N2 / N3
+          if (m.type === 'frq' && m.typed && !(m.typed.spell === 'false' && m.typed.ac === 'off' && m.typed.cap === 'off' && m.typed.h >= 200 && m.split)) why.push('typing box ' + JSON.stringify(m.typed));
+          if (m.type === 'frq' && !part.typed && !/on paper, then take photos and upload them/.test(m.paperText)) why.push('paper note "' + m.paperText.slice(0, 60) + '"');
           if (why.length) issues.push(m.part + ':' + m.num + ' ' + m.qid + ' — ' + why.join('; '));
         });
-        const D = R[dev] = { questions: qs.length, expected: mcq.length + frq.length, issues, dirs: run.dirs.map(d => d.title), part_build_ms: run.dirs.map(d => d.ms), card: run.cardTitle,
+        const fmtNote = (raw.profile.ap || {}).format_note || '';
+        if (run.cardFmt !== fmtNote) issues.push('card format line "' + run.cardFmt + '" ≠ "' + fmtNote + '"');                      // #74 N4
+        run.dirs.forEach(d => { if (d.fmt !== fmtNote) issues.push('directions format line "' + d.fmt + '" (' + d.title + ')'); });
+        const D = R[dev] = { questions: qs.length, format_note: fmtNote, typed: qs.filter(m => m.typed).length, expected: mcq.length + frq.length, issues, dirs: run.dirs.map(d => d.title), part_build_ms: run.dirs.map(d => d.ms), card: run.cardTitle,
           nav: qs.map(m => m.nav).filter((x, i, a) => a.indexOf(x) === i).length, seconds: Math.round((Date.now() - t1) / 1000) };
         if (dev === 'ipad') {
           D.image_choices = qs.filter(m => m.imgCh.length).map(m => ({ qid: m.qid, part: m.part, no: m.num, sizes: m.imgCh.map(c => c.L + ' ' + c.w + '×' + c.h) }));
@@ -67,13 +73,30 @@ const TC = 'TEACH-72R';
           D.calc_by_part = {}; qs.forEach(m => { D.calc_by_part[m.part] = m.calc; });
           D.directions_ok = run.dirs.length === raw.profile.parts.length && run.dirs.every(d => !(/English|Econom/i.test(raw.profile.exam) && /Solve each/.test(d.text)));
           if (frq.length) {
-            const up = await L.uploadAndSubmit(page, photo);
+            const up = await L.uploadAndSubmit(page, photo); if (!up.sid) up.sid = run.sid;
+            const typedQ = frq.filter(q => (raw.profile.parts.find(p => p.part === q.part) || {}).typed);
             D.upload_labels = up.labels;
-            D.upload_ok = up.labels.join() === frq.slice().sort((a, b) => a.no - b.no).map(q => 'Question ' + q.no).join();
+            D.upload_ok = up.labels.join() === frq.filter(q => typedQ.indexOf(q) < 0).sort((a, b) => a.no - b.no).map(q => 'Question ' + q.no).join();
+            if (typedQ.length) {                                                // #74 typed essays: stored privately, shown to the teacher
+              const rows = G.table('FRQ_Essays').filter(r => r.session_id === up.sid), tr = G.call('teacherReview', [TC, up.sid]);
+              D.essays = { stored: rows.length, of: typedQ.length, words: rows.map(r => Number(r.words)), teacher_sees: tr.questions.filter(q => q.typed && String(q.essay || '').length > 100).length };
+              D.essays_ok = D.essays.stored === typedQ.length && D.essays.teacher_sees === typedQ.length;
+              if (!D.essays_ok) issues.push('typed essays ' + JSON.stringify(D.essays));
+            }
             const ap = L.scoreAll(G, TC, up.sid, fid, true).ap;
             D.right = { mcq: ap.mcq.right + '/' + ap.mcq.n, frq: ap.frq_points + '/' + ap.frq_max, score: ap.score, composite: ap.composite, composite_max: ap.composite_max, pct: ap.points ? ap.points.pct : null };
             D.right_ok = ap.mcq.right === mcq.length && ap.mcq.n === mcq.length && (ap.unit_test ? ap.points.pct === 100 : ap.score === 5 && ap.composite === ap.composite_max);
             R.sid_right = up.sid;
+            if (SHOTS && typedQ.length) {                                       // #74 sign-off: teacher scoring of a typed essay
+              const T = await E.newPage('ipad');
+              try {
+                await H.login(T.page, E.url, TC.toLowerCase()); await T.page.waitForSelector('#scr-teacher.on .t-card');
+                await T.page.click('.t-open[data-sid="' + up.sid + '"]'); await T.page.waitForSelector('#scr-result.on .ap-score');
+                await T.page.click('#result-body .frq-open[data-q="' + typedQ[0].qid + '"]'); await T.page.waitForSelector('#v-question.on .q.frq-view.on'); await sleep(600);
+                await T.page.screenshot({ path: path.join(SHOTS, fid + '_tscore.png') });
+              } catch (e) { issues.push('teacher typed-essay screen: ' + String(e.message).split('\n')[0]); }
+              await T.ctx.close();
+            }
           } else {
             await page.waitForSelector('#scr-result.on', { timeout: 60000 });
             const ap = G.call('teacherResult', [TC, await page.evaluate(() => window.TZ.st.session_id)]).ap;

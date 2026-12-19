@@ -28,8 +28,8 @@ const keep = async (page, name) => { await shot(page, name); if (OUT) { fs.mkdir
     'Lang: 2 passages stored once each (P1, P2), questions point to them, the stem keeps only the question (no passage, no printed "1.")');
   check(!/<b>Notes<\/b>/.test(JSON.stringify(lr.passages)) && /pass-set/.test(lr.passages.P1) && /position:absolute/.test(lr.passages.P1), 'passage: line numbers kept, footnotes kept, no "Notes" heading (not in the booklet), no boxed set frame');
   const lp = G.ctx.profileFor_(LANG), ep = G.ctx.profileFor_(ECON), cp = G.ctx.profileFor_(CALC);
-  check(lp.parts[0].layout === 'split' && !/Solve each/.test(lp.parts[0].directions_html) && /passages from prose works/.test(lp.parts[0].directions_html) && /Write each essay on paper/.test(lp.parts[1].directions_html),
-    'Lang Part A: split layout, its own directions (no "Solve each of the following problems"); essays: "Write each essay on paper"');
+  check(lp.parts[0].layout === 'split' && !/Solve each/.test(lp.parts[0].directions_html) && /passages from prose works/.test(lp.parts[0].directions_html) && /Type each essay/.test(lp.parts[1].directions_html) && lp.parts[1].typed === true,
+    'Lang Part A: split layout, its own directions (no "Solve each of the following problems"); essays typed in the app (#74): "Type each essay"');
   check(!/Solve each/.test(ep.parts[0].directions_html) && /five answer choices/.test(ep.parts[0].directions_html) && /four-function calculator/.test(ep.parts[0].directions_html) && !/MAY NOT BE USED/.test(ep.parts[0].directions_html) && !ep.parts[0].calculator,
     'Econ: own directions + the four-function calculator note, no Desmos');
   check(cp.parts.map(p => p.part + ':' + (p.calculator ? 'calc' : 'no')).join() === 'A:no,B:calc,FA:calc,FB:no' && /In this exam/.test(cp.parts[0].directions_html) && /MAY NOT BE USED/.test(cp.parts[0].directions_html) && /GRAPHING CALCULATOR IS REQUIRED/.test(cp.parts[1].directions_html),
@@ -108,10 +108,10 @@ const keep = async (page, name) => { await shot(page, name); if (OUT) { fs.mkdir
   const ids = k => (shared[k] || []).filter(h => h.r === 'p').map(h => h.id).join();
   check(ids('MOCK-APLANG-A01') && ids('MOCK-APLANG-A01') === ids('MOCK-APLANG-A02') && !ids('MOCK-APLANG-A03'), 'a passage highlight made on question 1 is on question 2 too (same passage), not on the next set');
   const em = lrun.qs.find(m => m.type === 'frq');
-  check(em && em.frqParts === 0 && em.nav === 'Question 1 of 1' && lrun.dirs.length === 2 && /Write each essay on paper/.test(lrun.dirs[1].text), 'essay booklet: the prompt, no rubric rows for the student, "Question 1 of 1"');
+  check(em && em.frqParts === 0 && em.nav === 'Question 1 of 1' && lrun.dirs.length === 2 && /Type your essays in the app/.test(lrun.dirs[1].text) && em.typed, 'essay page: the prompt, no rubric rows for the student, "Question 1 of 1", a typing box (#74)');
   const bad2 = lrun.qs.filter(m => m.mjErr || m.raw || m.broken.length || m.nOver || m.docOver);
   check(!bad2.length, 'Lang render check: no errors / overflow' + (bad2.length ? ' — ' + JSON.stringify(bad2[0]) : ''));
-  const lup = await L.uploadAndSubmit(P2, photo);
+  const lup = await L.uploadAndSubmit(P2, photo); if (!lup.sid) lup.sid = lrun.sid;
 
   console.log('[browser · teacher: Lang essay scored in 3 rows]');
   await T.page.goto(E.url); await H.login(T.page, E.url, TC.toLowerCase()); await T.page.waitForSelector('#scr-teacher.on .t-card');

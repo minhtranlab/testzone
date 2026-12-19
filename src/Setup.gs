@@ -63,6 +63,7 @@ var EXPECTED_HEADERS = {
              'frq_points', 'ap_composite', 'ap_score', 'frq_scored_by', 'frq_scored_at', 'frq_release'],
   FRQ_Photos: ['session_id', 'student_code', 'form_id', 'qid', 'photo_id', 'file_id', 'ord', 'status', 'uploaded_at', 'bytes'],   // = FRQ_PHOTO_HEADERS (Frq.gs)
   FRQ_Scores: ['session_id', 'student_code', 'form_id', 'qid', 'part', 'points', 'max_points', 'note', 'scored_by', 'scored_at'], // = FRQ_SCORE_HEADERS
+  FRQ_Essays: ['session_id', 'student_code', 'form_id', 'qid', 'text', 'words', 'chars', 'saved_at'],   // #74 = FRQ_ESSAY_HEADERS (typed AP Lang essays)
   Part_Log: ['session_id', 'student_code', 'form_id', 'attempt_no', 'part', 'started_at', 'ended_at', 'end_reason', 'time_used_min', 'sitting_no'],
   Report: null,
   Responses: ['session_id', 'student_code', 'form_id', 'attempt_no', 'qid', 'part', 'display_no', 'unit', 'topic', 'final_answer',

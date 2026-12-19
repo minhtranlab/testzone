@@ -49,6 +49,7 @@ run node profile61_test.js                      # #61 student profile with 30 at
 run node ap64_test.js                           # #64 v1.20 AP engine (server): every AP profile builds, FRQ prompts without scoring text, photos (private Drive, once, order / remove, locked after scoring), teacher scoring, composite + 1–5, release, unofficial, unit test, Assign sections, APCAB unchanged
 run node ap64ui_test.js                         # #64 v1.20 AP in the browser: FRQ booklet, Upload your answers (iPad + phone, reorder, waits on the device after a failure + reload), teacher scoring beside the guideline, composite + AP 1–5, release switch, Assign by subject, unit test %
 run node ap72_test.js                           # #72 v1.20.1 AP looks like SAT: Lang split pane + shared highlights, essay rubric rows, numbering per part / Section II, calculator per part, graph choices, subject directions, fewer MCQ, render check iPad / phone / laptop
+run node ap74_test.js                           # #74 v1.20.1 AP: leave after every part (FRQ too), paper FRQ wording, Lang essays typed in the app (own private rows, reload / offline / other device / resend / late), teacher scores typed essays, older-format line, Highlights & Notes
 run node guard_test.js
 run node grid_proof.js
 run node report_sheet_test.js

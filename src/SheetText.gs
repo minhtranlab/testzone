@@ -30,6 +30,7 @@ var README_ROWS_ = [
   ['Part_Log', 'Từng phần (module) của từng bài: giờ bắt đầu / kết thúc, lần ngồi.'],
   ['FRQ_Photos', 'Ảnh bài tự luận (FRQ) học sinh chụp và nộp: mỗi ảnh một dòng; file nằm trong thư mục Drive riêng tư "Test Zone - FRQ Photos" (mỗi bài một thư mục con).'],
   ['FRQ_Scores', 'Điểm FRQ cô / thầy chấm trên trang chấm: mỗi ý (a), (b)… một dòng, có ghi chú, người chấm, ngày chấm.'],
+  ['FRQ_Essays', 'Bài luận AP English Language học sinh gõ trong app: mỗi bài luận một dòng (chữ mới nhất, số từ, giờ lưu). Riêng tư, app tự ghi, không sửa tay.'],
   ['Events', 'Nhật ký mọi thao tác (chỉ để kiểm tra kỹ).'],
   ['Students', 'Mã đăng nhập, tên, track (AP Calc AB / SAT / ALL); active = No là khóa mã.'],
   ['Assignments', 'Giao một phần đề (xem trên).'],
@@ -39,7 +40,7 @@ var README_ROWS_ = [
   ['Settings', 'Ngưỡng, teacher_code, Desmos key.'],
   ['Time_Norms', 'Thời gian thường của từng loại câu (giây); sửa xong dùng Re-grade after a key change.'],
   ['Score_Scale', 'Bảng quy đổi điểm SAT ước tính.'],
-  ['Không sửa tay', 'Sessions, Responses, Events, Part_Log, Student_Report, Topic_Summary, Report, README, Interpretation, Dictionary (app tự ghi; README / Interpretation / Dictionary được ghi lại sau mỗi bản mới).']
+  ['Không sửa tay', 'Sessions, Responses, Events, Part_Log, FRQ_Essays, Student_Report, Topic_Summary, Report, README, Interpretation, Dictionary (app tự ghi; README / Interpretation / Dictionary được ghi lại sau mỗi bản mới).']
 ];
 
 var INTERPRETATION_ROWS_ = [
@@ -200,6 +201,8 @@ var DICTIONARY_ROWS_ = [
   ['FRQ_Scores', '(whole tab)', 'One row per FRQ part the teacher scored on the scoring screen. Written by the app', ''],
   ['FRQ_Scores', 'part / points / max_points', 'Part label of the question, points given, maximum from the scoring guidelines', 'b · 2 · 3'],
   ['FRQ_Scores', 'note / scored_by / scored_at', 'Note for the student, who scored, when', 'units missing · Minh · 2026-12-20 19:05'],
+  ['FRQ_Essays', '(whole tab)', 'One row per essay a student typed in the app (AP English Language). Written by the app at every save, do not edit. Private: never shared', ''],
+  ['FRQ_Essays', 'qid / text / words / chars / saved_at', 'The essay question, the newest text, its words and characters, when it was last saved', 'APLANG-2018-F2 · In his essay… · 512 · 2930 · 2026-12-20 19:05'],
   ['Questions', 'qid', 'Question id: <form>-<part>-<number>', 'SAT-2026-08-M1-05'],
   ['Questions', 'form_id / part / display_no / orig_no', 'Form, part, number in the app, number in the source file', 'SAT-2026-08 / M1 / 5 / 7'],
   ['Questions', 'key', 'The key used for grading and reports (never sent to students). Change it here to fix a key, then menu Test Zone → Re-grade after a key change. SPR: every accepted answer separated by | ; type an apostrophe before a fraction (\'3/4) so Sheets does not make it a date', 'B · 3/4|.75|0.75'],
