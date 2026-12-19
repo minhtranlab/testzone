@@ -140,14 +140,14 @@ const ed = G.call('frqPhotoEdit', ['P01', A1.sid, { qid: fa1, order: ['ph_ddd444
 check(ed.ok && ed.photos.map(p => p.photo_id + ':' + p.ord).join() === 'ph_ddd444:1,ph_aaa111:2' && rows().find(r => r.photo_id === 'ph_bbb222').status === 'removed' && md.files.length === 4,
   'reorder + remove: new page order, the removed photo is marked removed (its file is kept)');
 const lp = G.call('frqPhotos', ['P01', A1.sid]), one = G.call('frqPhoto', ['P01', A1.sid, 'ph_aaa111']);
-check(lp.can_edit && lp.photos.length === 3 && lp.questions.map(q => q.code).join() === 'FRQ 1,FRQ 3' && /^data:image\/jpeg;base64,/.test(one.data), 'the list (FRQ 1, FRQ 3) and one picture come back for the device that resumes');
+check(lp.can_edit && lp.photos.length === 3 && lp.questions.map(q => q.code).join() === 'FRQ 1,FRQ 2' && /^data:image\/jpeg;base64,/.test(one.data), 'the list (FRQ 1, FRQ 2 — #72 Section II numbered 1..N; printed FRQ 3) and one picture come back for the device that resumes');
 
 console.log('[submit: MCQ graded, FRQ waits for the teacher]');
 const sr = A1.submit(), row = A1.row();
 const resp = G.table('Responses').filter(r => r.session_id === A1.sid);
 check(resp.length === 5 && resp.every(r => /^[AB]$/.test(r.part)) && row.total_correct == 3 && row.total_questions == 5 && row.status === 'completed', 'Responses only for the 5 MCQ (3 right); status completed (FRQ time-up is normal)');
-check(sr.ap && sr.ap.mcq.right === 3 && sr.ap.mcq.weighted === 4.69 && sr.ap.score === null && sr.ap.frq.map(x => x.code + ':' + x.points + '/' + x.max + ':' + x.photos).join() === 'FRQ 1:null/6:2,FRQ 3:null/6:1',
-  'result: MCQ 3 (weighted 4.69 = 3 × 1.5625), FRQ 1 /6 (2 photos), FRQ 3 /6 (1 photo), no AP score yet');
+check(sr.ap && sr.ap.mcq.right === 3 && sr.ap.mcq.weighted === 4.69 && sr.ap.score === null && sr.ap.frq.map(x => x.code + ':' + x.points + '/' + x.max + ':' + x.photos).join() === 'FRQ 1:null/6:2,FRQ 2:null/6:1',
+  'result: MCQ 3 (weighted 4.69 = 3 × 1.5625), FRQ 1 /6 (2 photos), FRQ 2 /6 (1 photo), no AP score yet');
 check(sr.groups && sr.groups[0].rows.map(r => r.name).join('|') === 'Unit 1 · Polynomial and Rational Functions|Unit 2 · Exponential and Logarithmic Functions|Unit 3 · Trigonometric and Polar Functions' && sr.groups[0].rows.reduce((a, r) => a + r.n, 0) === 5,
   'results by CED unit, names from the profile (tags from the data), MCQ only');
 check(sr.ap.can_edit_photos === true && !('scoring_status' in sr.ap) && !('cuts' in sr.ap), 'student result: may still add photos; no conversion table / method for students');

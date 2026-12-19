@@ -56,7 +56,9 @@ function frqQs_(fd, session, profile) {
   return sessionQs_(fd, session).filter(function (q) { return (q.type === 'frq') && isFrqPart_(profile, q.part); })
     .sort(function (a, b) { return order.indexOf(a.part) - order.indexOf(b.part) || a.display_no - b.display_no; });
 }
-function frqNo_(q, i) { return Number(q.orig_no) || (i + 1); }
+/** #72 FRQ number = place in the form's Section II in test order (Part A 1, 2 · Part B 3, 4 …; a unit test FA 1, FB 2), built into
+ *  the data as q.no; older data: the printed number. Also the index of its multiplier (frq_multipliers[no − 1]). */
+function frqNo_(q, i) { return Number(q.no) || Number(q.orig_no) || (i + 1); }
 function frqMax_(q) { return (q.frq_parts || []).reduce(function (a, x) { return a + (Number(x.max_points) || 0); }, 0); }
 function cutScore_(cuts, comp) {
   var c = cuts || {};
@@ -77,8 +79,10 @@ function frqReviewQs_(session, profile, fd, asTeacher) {
       var p = { label: x.label, prompt_html: x.prompt_html || '', max_points: Number(x.max_points) || 0,
                 points: r && r.points !== '' && r.points !== null ? Number(r.points) : null, note: r ? String(r.note || '') : '' };
       if (asTeacher || released) p.scoring_html = x.scoring_html || '';
+      if (x.row_title) p.row_title = x.row_title;
       return p;
     });
+    if (q.scoring_ref_html && (asTeacher || released)) o.scoring_ref_html = q.scoring_ref_html;   // #72 Lang: the year's own 0–9 notes
     o.max_points = frqMax_(q);
     if (last) { o.scored_by = String(last.scored_by || ''); o.scored_at = dateStr_(last.scored_at); }
     return o;

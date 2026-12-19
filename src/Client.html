@@ -238,7 +238,7 @@
     return d;
   }
   /** "SAT · August 2026" stays as it is; "Practice Exam 2012" → "AP Calculus AB — Practice Exam 2012". */
-  function cardTitle(exam, title) { exam = exam || ''; title = title || ''; return !title ? exam : (title.indexOf(exam) === 0 ? title : exam + ' — ' + title); }
+  function cardTitle(exam, title) { exam = exam || ''; title = title || ''; return !title ? exam : (title.indexOf(exam) === 0 ? title : exam + (/^AP /.test(exam) ? ' · ' : ' — ') + title); }   // #72 "AP Calculus AB · Practice Exam 2014"
   /** 134 → "2 h 14 min", 105 → "1 h 45 min", 45 → "45 min" */
   function hmin(m) { m = Math.round(m); var h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; }
   /** Lines "Section 1, Module 1: …: 27 questions · 32 min · no calculator" (+ break) — shown on the start screen only (#24 A). */
@@ -256,6 +256,7 @@
   /** #35 tile in "All tests": title + grey time, "x done · last a/b" (no estimate), buttons; all attempts folded below. */
   function formCard(f) {
     var c = el('div', { class: 'form-card' });
+    c.dataset.form = f.form_id;
     var total = formInfo(f), scope = f.scope || 'full';
     c.innerHTML = '<div class="fc-head"><h2>' + esc(cardTitle(f.exam, f.title)) + '</h2><span class="fc-time">' + hmin(total) + '</span></div>' +
       (f.assigned ? '<div class="fc-assigned">Assigned by your teacher</div>' : '') +
@@ -350,7 +351,9 @@
   function setupTest(res) {
     try { setupTest0(res); } catch (e) { loadTrouble(e); }
   }
+  function putPassages(r) { if (r && r.passages) (r.questions || []).forEach(function (q) { if (q.passage_id && !q.passage_html) q.passage_html = r.passages[q.passage_id] || ''; }); }   // #72 one passage per set
   function setupTest0(res) {
+    putPassages(res);
     A.test = res; A.profile = res.profile; A.parts = {}; A.qs = {}; A.ending = false;
     A.copy = res.copy || ''; A.dead = false; // N1: this window's copy token (the server keeps only the newest)
     setSaveDot('');                          // N3: no "Saved hh:mm" left over from another attempt
@@ -789,10 +792,14 @@
      Viewing (teacher go-over / student review): the photos on the left, the prompts with the scoring guideline, point boxes
      and notes on the right (teacher); points + notes (+ guideline after release) for the student. Pen, A− / A+, Snapshot and
      tap-to-zoom work as on every go-over question. */
-  function frqNo(q) { return q.orig_no || q.display_no; }
+  /** #72 numbers as the student sees them: every MCQ part from 1 (display_no); Section II 1..N across its parts in test order
+   *  (q.no from the build; older data: the printed number). Badge, "Question X of N", navigator, upload and teacher pages. */
+  function qNo(q) { return q.type === 'frq' ? (q.no || q.orig_no || q.display_no) : q.display_no; }
+  function frqNo(q) { return qNo(q); }
   function frqPartsHtml(q) {
-    var view = !!A.view, T = view && A.view.teacher;
-    return '<ol class="frq-parts">' + (q.frq_parts || []).map(function (p) {
+    var view = !!A.view, T = view && A.view.teacher, rows = !!q.rubric_rows;
+    if (rows && !view) return '';                                        // #72 Lang essay: the booklet shows the prompt, not the rubric rows
+    return '<ol class="frq-parts' + (rows ? ' frq-rows' : '') + '">' + (q.frq_parts || []).map(function (p) {
       var sc = '';
       if (view) {
         var max = Number(p.max_points) || 0, got = p.points === null || p.points === undefined ? null : p.points;
@@ -803,8 +810,9 @@
              : '<div class="frq-got">' + (got === null ? '<span class="muted">Not scored yet</span>' : 'Points: <b>' + got + ' / ' + max + '</b>') + '</div>' +
                (p.note ? '<div class="frq-tn"><b>Teacher:</b> ' + esc(p.note) + '</div>' : '')) + '</div>';
       }
+      if (rows) return '<li class="frq-p frq-row" data-part="' + esc(p.label) + '"><div class="frq-pr"><b class="frq-l">Row ' + esc(p.label) + '</b> <span class="frq-pt">' + esc(p.row_title || '') + ' <span class="muted">(0–' + (Number(p.max_points) || 0) + ')</span></span></div>' + sc + '</li>';
       return '<li class="frq-p" data-part="' + esc(p.label) + '"><div class="frq-pr"><b class="frq-l">(' + esc(p.label) + ')</b> <span class="frq-pt">' + (p.prompt_html || '') + '</span></div>' + sc + '</li>';
-    }).join('') + '</ol>';
+    }).join('') + '</ol>' + (view && q.scoring_ref_html ? '<details class="frq-ref"><summary>Teacher reference: the year’s own scoring notes</summary>' + q.scoring_ref_html + '</details>' : '');
   }
   function frqBox(q, i, d) {
     var view = !!A.view, T = view && A.view.teacher;
@@ -816,7 +824,9 @@
     var pages = (q.pages || []).map(function (f) { return '<div class="q-fig frq-page"><img src="' + f.src + '" alt="' + esc(f.alt || 'page') + '"' + (f.width ? ' style="width:' + Number(f.width) + 'px"' : '') + '></div>'; }).join('');
     var body = '<div class="q-text">' + pages + before + '<div class="stem">' + (q.stem_html || '') + '</div>' + after + '</div>' + frqPartsHtml(q);
     if (!view) {
-      box.innerHTML = head + body + '<div class="frq-paper"><b>Write your answer on paper.</b> Label every part, for example <b>' + frqNo(q) + '(a)</b>. ' +
+      var lab0 = ((q.frq_parts || [])[0] || {}).label || 'a';
+      box.innerHTML = head + body + (q.rubric_rows ? '<div class="frq-paper"><b>Write your essay on paper.</b> Write <b>' + frqNo(q) + '</b> at the top of each page. '
+          : '<div class="frq-paper"><b>Write your answer on paper.</b> Label every part, for example <b>' + frqNo(q) + '(' + esc(lab0) + ')</b>. ') +
         'At the end of the test you take photos of your pages and upload them here.</div>';
     } else {
       var ph = (q.photos || []).length ? q.photos.map(function (id, k) { return '<figure class="frq-ph" data-pid="' + esc(id) + '"><figcaption>Page ' + (k + 1) + '</figcaption><img alt="Page ' + (k + 1) + ' of ' + esc(q.code || '') + '"></figure>'; }).join('')
@@ -1123,7 +1133,7 @@
     var sprSplit = q.type === 'spr' && d.spr_layout === 'split';
     var split = (d.layout === 'split' && q.passage_html) || sprSplit;
     var box = el('div', { class: 'q' + (split ? ' split' : '') + (sprSplit ? ' spr-split' : ''), 'data-qid': q.qid, 'data-i': i });
-    var head = '<div class="q-head"><div class="q-num">' + q.display_no + '</div>' +
+    var head = '<div class="q-head"><div class="q-num">' + qNo(q) + '</div>' +
       '<button type="button" class="q-mark"><svg width="16" height="20" viewBox="0 0 16 20"><path d="M2 1.5h12v17l-6-4.2-6 4.2z"/></svg><span>Mark for Review</span></button>' +
       (q.type === 'spr' ? '' : '<button type="button" class="q-elim" title="Answer choice eliminator">ABC</button>') + '</div>';
     var before = q.figures.filter(function (f) { return f.position !== 'after_stem'; }).map(figHtml).join('');
@@ -1134,7 +1144,8 @@
       ans = '<div class="spr-box"><input class="spr-in" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="6" aria-label="Your answer"><div class="spr-prev">Answer Preview: <b class="spr-out"></b></div></div>';
     } else {
       ans = '<div class="choices">' + q.choices.map(function (c) {
-        return '<div class="ch-row" data-l="' + esc(c.label) + '"><button type="button" class="ch"><span class="ltr">' + esc(c.label) + '</span><span class="ctext">' + c.html + '</span></button>' +
+        var imgOnly = /<img\b/i.test(c.html) && !String(c.html).replace(/<img\b[^>]*>/gi, '').replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '');
+        return '<div class="ch-row" data-l="' + esc(c.label) + '"><button type="button" class="ch' + (imgOnly ? ' img-ch' : '') + '"><span class="ltr">' + esc(c.label) + '</span><span class="ctext">' + c.html + '</span></button>' +
           '<button type="button" class="strike" aria-label="Eliminate ' + esc(c.label) + '">' + esc(c.label) + '</button><button type="button" class="undo">Undo</button></div>';
       }).join('') + '</div>';
     }
@@ -1220,7 +1231,7 @@
     view('v-question');
     $$('#qwrap .q').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-qid') === q.qid); });
     $('#tmain').scrollTop = 0;
-    $('#nav-label').textContent = 'Question ' + (i + 1) + ' of ' + l.length;
+    $('#nav-label').textContent = q.type === 'frq' && q.no && q.no_of ? 'Question ' + q.no + ' of ' + q.no_of : 'Question ' + (i + 1) + ' of ' + l.length;   // #72 Section II counts across its parts
     $('#btn-back').disabled = i === 0;
     $('#btn-next').disabled = false;
     hideHlToolbar(); closePops();
@@ -1280,7 +1291,7 @@
     var ps = pst(), cur = pst().cur;
     return qlist().map(function (q, i) {
       var cls = 'gcell' + (ps.ans[q.qid] || q.type === 'frq' ? ' ans' : '') + (ps.mark[q.qid] ? ' mk' : '') + (withCurrent && i === cur ? ' cur' : '');
-      return '<button type="button" class="' + cls + '" data-i="' + i + '"><svg class="pin"><use href="#i-pin"/></svg>' + q.display_no + '<svg class="flag"><use href="#i-flag"/></svg></button>';
+      return '<button type="button" class="' + cls + '" data-i="' + i + '"><svg class="pin"><use href="#i-pin"/></svg>' + qNo(q) + '<svg class="flag"><use href="#i-flag"/></svg></button>';
     }).join('');
   }
   function legendHtml(withCurrent) {
@@ -1783,6 +1794,7 @@
   }
   function viewerBuild(d, sid, teacher, qid, go) {
     var keep = VW && VW.sid === sid && VW.teacher === teacher ? VW.keys : {};
+    putPassages(d); if (go && go.d) putPassages(go.d);
     VW = { d: go ? go.d : d, sid: sid, teacher: teacher, keys: keep, pre: (teacher && d.answer_keys) || {}, go: go || null }; // #46: keys came with the questions (teacher only)
     var prof = { parts: d.parts.map(function (p) {
                    return { part: p.part, title: p.title, layout: p.layout, spr_layout: p.spr_layout, choices: p.choices, calculator: !!p.calculator,
@@ -3586,12 +3598,23 @@
       });
     });
   }
+  /** #72 AP Lang: the questions of one passage set share the passage's highlights + notes (the passage is the same text). */
+  function hlSyncPassage(qid) {
+    var q = qlist().filter(function (x) { return x.qid === qid; })[0]; if (!q || !q.passage_id) return;
+    var ps = pst(), mine = (ps.hl[qid] || []).filter(function (h) { return h.r === 'p'; });
+    qlist().forEach(function (x) {
+      if (x.qid === qid || x.passage_id !== q.passage_id) return;
+      ps.hl[x.qid] = (ps.hl[x.qid] || []).filter(function (h) { return h.r !== 'p'; }).concat(JSON.parse(JSON.stringify(mine)));
+      applyHighlights(x.qid);
+    });
+  }
   function addHighlight(o, c, noToolbar) {
     var ps = pst(), list = ps.hl[o.qid] || [];
     var h = { id: 'h' + Date.now().toString(36), s: o.s, e: o.e, c: c || 'y', note: '' };
     if (o.r === 'p') h.r = 'p';
     ps.hl[o.qid] = list.concat([h]);
     log('annotate', o.qid, 'add:' + (o.r === 'p' ? 'p' : '') + o.s + '-' + o.e);
+    if (o.r === 'p') hlSyncPassage(o.qid);
     persist();
     try { window.getSelection().removeAllRanges(); } catch (e) {}
     applyHighlights(o.qid);
@@ -3668,6 +3691,7 @@
     $('#hl-del').onclick = function () {
       var a = A.hlActive; if (!a) return;
       pst().hl[a.qid] = (pst().hl[a.qid] || []).filter(function (h) { return h.id !== a.id; });
+      hlSyncPassage(a.qid);
       log('annotate', a.qid, 'delete'); persist(); applyHighlights(a.qid); hideHlToolbar();
     };
     $('#hl-close').onclick = hideHlToolbar;
@@ -3687,6 +3711,7 @@
     var h = findHl(a.qid, a.id); if (!h) return;
     Object.keys(ch).forEach(function (k) { h[k] = ch[k]; });
     if (!quiet) log('annotate', a.qid, ch.c ? 'color:' + ch.c : 'note');
+    if (h.r === 'p') hlSyncPassage(a.qid);
     persist();
     if (!quiet || ch.note !== undefined) {
       applyHighlights(a.qid);

@@ -12,7 +12,7 @@
 
 var SHEET_ID = '1J4hiHL4qq-lcSlMZtzAwssIYpX36Wgff5NGhAYUZekY';           // "Test Zone – Data" (minhtranipad@gmail.com)
 var FORM_FILES_FOLDER_ID = '1Nd3X_obFvl8Tkw_zweZA4sNp0-ITtLAo';      // Drive: Test Zone › Test Zone - Form Files (private)
-var APP_VERSION = 'v1.20 (2026-12-18, AP exams: any AP subject from a profile, FRQ on paper + photo upload, teacher scoring by the rubric, AP score 1–5, unit tests, "unofficial" label)';
+var APP_VERSION = 'v1.20.1 (2026-12-19, AP exams: any AP subject from a profile, FRQ on paper + photo upload, teacher scoring by the rubric, AP score 1–5, unit tests, "unofficial" label · AP looks like SAT: Lang split pane, essays in 3 rubric rows, numbering per part, graph choices)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -348,6 +348,7 @@ function formData_(formId) {
   var raw = formDataRaw_(formId);
   if (!raw) return (_formCache[formId] = null);
   var fd = JSON.parse(JSON.stringify(raw));
+  if (fd.passages) fd.questions.forEach(function (q) { if (q.passage_id && !q.passage_html) q.passage_html = fd.passages[q.passage_id] || ''; }); // #72 one passage per set (AP Lang)
   var keys = sheetKeys_(formId);
   fd.questions.forEach(function (q) { if (Object.prototype.hasOwnProperty.call(keys, q.qid)) { q.key_data = q.key; q.key = keys[q.qid]; } });
   return (_formCache[formId] = fd);
@@ -668,10 +669,13 @@ function clientQuestion_(q) {
     choices: (q.choices || []).map(function (c) { return { label: c.label, html: c.html }; })
   };
   if (q.type === 'frq') {  // #64: the prompts only — never scoring_html (released per attempt by the teacher, frqReviewQs_)
-    o.frq_parts = (q.frq_parts || []).map(function (x) { return { label: x.label, prompt_html: x.prompt_html || '', max_points: Number(x.max_points) || 0 }; });
+    o.frq_parts = (q.frq_parts || []).map(function (x) { var p = { label: x.label, prompt_html: x.prompt_html || '', max_points: Number(x.max_points) || 0 }; if (x.row_title) p.row_title = x.row_title; return p; });
     o.pages = (q.pages || []).map(function (f) { return { src: f.src || '', alt: f.alt || '', width: f.width || null }; });
     o.orig_no = q.orig_no || null;
+    if (q.no) { o.no = q.no; o.no_of = q.no_of || null; }             // #72 Section II numbered 1..N in test order
+    if (q.rubric_rows) o.rubric_rows = true;                           // #72 Lang essay: scored in rubric rows A/B/C
   }
+  if (q.passage_id) o.passage_id = q.passage_id;                       // #72 questions of one passage set share its highlights
   return o;
 }
 
@@ -738,7 +742,7 @@ function getTestRun_(code, formId, opts) {
 
   var s = getSettings_();
   var desmosKey = desmosKey_();
-  return {
+  return onePassage_({
     ok: true,
     session: { session_id: String(session.session_id), attempt_no: Number(session.attempt_no), form_id: formId,
                student_name: String(st.name || ''), events_saved: Number(session.events_saved) || 0, scope: scope },
@@ -748,10 +752,18 @@ function getTestRun_(code, formId, opts) {
     server_now: Date.now(),
     profile: profile,
     questions: questions.map(clientQuestion_),
+    passages: null,
     settings: { app_name: s.app_name, autosave_sec: s.autosave_sec, five_min_warning_sec: s.five_min_warning_sec,
                 desmos_api_key: desmosKey, show_results: s.show_results,
                 integrity_on: isOff_(s.integrity_on) ? 'No' : 'Yes', integrity_toast: isOff_(s.integrity_toast) ? 'No' : 'Yes' } // #44
-  };
+  });
+}
+/** #72 AP Lang: a passage shared by a set of questions travels once (r.passages[id]); the page puts it back (q.passage_id). */
+function onePassage_(r) {
+  var m = null;
+  (r.questions || []).forEach(function (q) { if (q.passage_id && q.passage_html) { m = m || {}; m[q.passage_id] = q.passage_html; q.passage_html = ''; } });
+  if (m) r.passages = m; else delete r.passages;
+  return r;
 }
 
 /** Merge client state with what the server already knows. Server-side part start times always win (anti-reset). */
@@ -1566,9 +1578,9 @@ function reviewData_(session, rows, asTeacher) {
     });
     qs = qs.concat(fq);
   }
-  return { ok: true, session_id: String(session.session_id), form_id: formId, title: formTitle_(profile, formId), parts: parts, questions: qs,
+  return onePassage_({ ok: true, session_id: String(session.session_id), form_id: formId, title: formTitle_(profile, formId), parts: parts, questions: qs,
            question_font: profile.question_font || '', reference_sheet: profile.reference_sheet || '', reference_html: profile.reference_html || '',
-           annotate_label: profile.annotate_label || '', settings: { desmos_api_key: desmosKey_() } };
+           annotate_label: profile.annotate_label || '', settings: { desmos_api_key: desmosKey_() } });
 }
 
 /** My Tests → "View result" of a past attempt. */
@@ -1659,7 +1671,7 @@ function addSkills_(formId, questions) {
   questions.forEach(function (q) {
     var t = tn[q.qid]; if (!t) return;
     var nm = (typeof SAT_SKILL_NAMES_ !== 'undefined' && SAT_SKILL_NAMES_[t]) || names[t] || '';
-    q.skill = nm ? nm + ' (' + t + ')' : t;
+    q.skill = nm && nm !== t ? nm + ' (' + t + ')' : (nm || t);   // #72 "Diction", not "Diction (Diction)"
   });
 }
 /** The key of ONE question of this attempt — only when the teacher presses "Show answer". */

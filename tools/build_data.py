@@ -30,7 +30,9 @@ QUESTION_FIELDS = ['qid', 'part', 'display_no', 'orig_no', 'orig_module', 'type'
                    # #57 swapped items: the old one stays (retired + replaced_by) for past attempts; the new one has a NEW qid
                    'retired', 'replaced_by', 'replaces',
                    # #64 AP free response: prompt parts (label, prompt_html, max_points, scoring_html = server only) + booklet pages
-                   'frq_parts', 'pages']
+                   'frq_parts', 'pages',
+                   # #72 Lang essays scored in rubric rows (A/B/C) + the year's own notes (teacher reference); split-pane passage of a set
+                   'rubric_rows', 'scoring_ref_html', 'passage_id', 'no', 'no_of']
 CSV_FIELDS = ['qid', 'form_id', 'part', 'display_no', 'orig_no', 'key', 'unit', 'topic', 'topic_name', 'topic2', 'practice',
               'representation', 'difficulty', 'tag_status', 'type', 'orig_module', 'key_source', 'flags', 'retired']
 SIZE_WARN_FILE = 2.5 * 1024 * 1024   # one Data_*.gs: pasting gets slow, keep it below this
@@ -120,8 +122,7 @@ def inline_imgs(html, form_dir, a):
 
 def directions_from_info(info):
     notes = ''.join('<li>%s</li>' % n for n in info.get('in_this_exam', []))
-    return ('<p><b>Directions:</b> Solve each of the following problems. After examining the form of the choices, decide which is '
-            'the best of the choices given and select it. Do not spend too much time on any one problem.</p>'
+    return (MCQ_DIRECTIONS
             + ('<p><b>%s</b></p>' % info['header'] if info.get('header') else '')
             + ('<p><b>In this exam:</b></p><ol>%s</ol>' % notes if notes else ''))
 
@@ -143,10 +144,15 @@ def ap_profiles():
     return json.load(open(AP_PROFILES, encoding='utf-8'))['profiles']
 
 
-def frq_directions(p, n):
+def frq_directions(p, n, note=''):
     calc = ('<p><b>A GRAPHING CALCULATOR IS REQUIRED FOR SOME QUESTIONS ON THIS PART.</b></p>' if p.get('calculator')
-            else '<p><b>NO CALCULATOR IS ALLOWED FOR THIS PART.</b></p>' if p.get('calculator') is False and p.get('math', True) else '')
+            else '<p><b>NO CALCULATOR IS ALLOWED FOR THIS PART.</b></p>' if p.get('calculator') is False and p.get('math', True)
+            else '<p>%s</p>' % note if note else '')
     read = ('<p>The time includes a %d-minute reading period. You may start writing at any time.</p>' % p['reading_min']) if p.get('reading_min') else ''
+    if p.get('essay'):   # #72 English: essays, no lettered parts
+        return ('<p><b>Directions:</b> Write each essay on paper. Start each essay on a new page and write its question number '
+                '(<b>1</b>, <b>2</b>, <b>3</b>) at the top. At the end of the test you take photos of your pages and upload them in the app.</p>'
+                + calc + read)
     return ('<p><b>Directions:</b> Write your answers on paper. Start each question on a new page and label every part, for example '
             '<b>1(a)</b>, <b>1(b)</b>. Show your work. At the end of the test you take photos of your pages and upload them in the app.</p>'
             + calc + read)
@@ -162,7 +168,7 @@ def expand_ap(profile, bank):
         sys.exit('ap_profile %r not in tools/ap_profiles.json (%s)' % (pid, ', '.join(sorted(ap_profiles()))))
     qs = [q for q in bank.get('questions', []) if not q.get('retired')]
     inc, ovr = profile.get('include_parts'), profile.get('part_overrides') or {}
-    math = not re.search(r'English|Econom', P['subject'])
+    math = not re.search(r'English|Econom', P['subject'], re.I)
     parts, secs = [], []
     for s in P['sections']:
         sp = []
@@ -173,18 +179,19 @@ def expand_ap(profile, bank):
                 continue
             kind = s['kind']
             o = {'part': pp['part'], 'title': pp['title'], 'kind': kind, 'calculator': bool(pp.get('calculator')), 'reference': False,
-                 'layout': 'single', 'time_limit_sec': int(round(float(pp['minutes']) * 60)), 'n': pp.get('n'), 'can_return': False,
+                 'layout': pp.get('layout') or 'single', 'time_limit_sec': int(round(float(pp['minutes']) * 60)), 'n': pp.get('n'), 'can_return': False,
                  'break_after_sec': 0}
             if kind == 'mcq':
                 o['choices'] = int(profile.get('choices') or P['choices'])
-                o['directions_html'] = MCQ_DIRECTIONS + (
+                o['directions_html'] = (P.get('mcq_directions') or MCQ_DIRECTIONS) + (   # #72 subject's own wording (Lang, Econ)
                     '<p><b>A GRAPHING CALCULATOR IS REQUIRED FOR SOME QUESTIONS ON THIS PART.</b></p>' if pp.get('calculator') else
-                    ('<p><b>A CALCULATOR MAY NOT BE USED ON THIS PART.</b></p>' if math else ''))
+                    ('<p><b>A CALCULATOR MAY NOT BE USED ON THIS PART.</b></p>' if math else
+                     ('<p>%s</p>' % P['calculator_note'] if P.get('calculator_note') else '')))
             else:
                 o['annotate'] = True
                 if pp.get('reading_min'):
                     o['reading_min'] = pp['reading_min']
-                o['directions_html'] = frq_directions(dict(pp, math=math), pp.get('n'))
+                o['directions_html'] = frq_directions(dict(pp, math=math, essay=bool(re.search(r'English', P['subject']))), pp.get('n'), P.get('calculator_note', ''))
             sp.append(o)
         if sp:
             secs.append({'id': s['id'], 'title': s['title'], 'kind': s['kind'], 'weight': s.get('weight'), 'parts': [x['part'] for x in sp]})
@@ -211,6 +218,8 @@ def expand_ap(profile, bank):
                      'sections': secs, 'all_parts': full, 'whole_exam': [x['part'] for x in parts] == full and not profile.get('unit_test'),
                      'scoring': sc, 'units': P.get('units') or {}, 'frq_points': P.get('frq_points') or [],
                      'calculator_note': P.get('calculator_note', '')}
+    if P.get('mcq_directions'):
+        profile['_mcq_directions'] = P['mcq_directions']   # used by main() with the bank's parts_info, then dropped
     if profile['ap']['key_status'] not in ('official', 'unofficial'):
         sys.exit('key_status must be official or unofficial, not %r' % profile['ap']['key_status'])
     for k in ('ap_profile', 'include_parts', 'part_overrides', 'scoring', 'key_status', 'unit_test', 'choices'):
@@ -324,6 +333,34 @@ def validate(bank, profile, form_dir):
     return errs, warns
 
 
+# ---------------- #72 presentation helpers ----------------
+SCORING_HEAD_RE = re.compile(r'^\s*<p><b>Scoring \(as printed\):</b></p>\s*')
+SCORING_TAIL_RE = re.compile(r'\s*<p><b>Total for (?:this part|part \([A-Za-z0-9]+\)): \d+ points?</b></p>\s*$')
+NOTES_HEAD_RE = re.compile(r'<p[^>]*><b>Notes</b></p>')
+NUM_RE = re.compile(r'^(<p[^>]*>)\s*<b>\s*\d+\.\s*</b>\s*')
+
+
+def clean_scoring(h):
+    """The app prints "Scoring guideline · N points" above each part: drop the data's own heading + total line (#73 for_72 #3)."""
+    return SCORING_TAIL_RE.sub('', SCORING_HEAD_RE.sub('', h or ''))
+
+
+def split_passage(stem):
+    """Lang-style stem = <div …passage…></div><p><b>12.</b> question</p> → (passage_html, question_html) or None."""
+    if not stem.startswith('<div'):
+        return None
+    depth = 0
+    for m in re.finditer(r'<(/?)div\b[^>]*>', stem):
+        depth += -1 if m.group(1) else 1
+        if depth == 0:
+            pas, rest = stem[:m.end()], stem[m.end():]
+            # the set box of the single layout (border / background / padding) is not wanted in the passage pane
+            pas = re.sub(r'^<div style="[^"]*"', '<div class="pass-set"', pas, count=1)
+            pas = NOTES_HEAD_RE.sub('', pas)          # the booklet has no "Notes" heading over the footnotes (#73 for_72 #13)
+            return pas, NUM_RE.sub(r'\1', rest)        # the number is in the app's number box
+    return None
+
+
 LITERAL_RE = re.compile(r'(?:const (FORM_\w+) = JSON\.parse\(|function (FORM_\w+)_\(\) \{ return JSON\.parse\()("(?:[^"\\]|\\.)*")\)', re.S)
 
 
@@ -388,10 +425,26 @@ def main():
             print('ERROR', e)
         sys.exit('%d error(s) — nothing written' % len(errs))
 
-    out_qs, fig_bytes = [], 0
-    for q in sorted(bank['questions'], key=lambda q: ([p['part'] for p in profile['parts']].index(q['part']), q['display_no'])):
+    out_qs, fig_bytes, passages, pas_ids = [], 0, {}, {}
+    order = [p['part'] for p in profile['parts']]
+    split_parts = {p['part'] for p in profile['parts'] if p.get('layout') == 'split' and profile.get('ap')}
+    frq_all = sorted([q for q in bank['questions'] if q.get('type') == 'frq' and not q.get('retired')], key=lambda q: (order.index(q['part']), q['display_no']))
+    for q in sorted(bank['questions'], key=lambda q: (order.index(q['part']), q['display_no'])):
         o = {k: q[k] for k in QUESTION_FIELDS if k in q}
         o.setdefault('type', 'mcq')
+        if o['type'] == 'frq' and q in frq_all:   # #72 free response numbered 1..n across Section II (in test order), "Question n of N"
+            o['no'], o['no_of'] = frq_all.index(q) + 1, len(frq_all)
+        if q['part'] in split_parts and not o.get('passage_html') and o['type'] != 'frq':
+            sp = split_passage(o.get('stem_html', ''))   # #72 AP Lang: the passage once per set, shown in the left pane
+            if sp:
+                pid = pas_ids.get(sp[0])
+                if not pid:
+                    pid = pas_ids[sp[0]] = 'P%d' % (len(pas_ids) + 1)
+                    passages[pid] = inline_imgs(sp[0], form_dir, a)[0]
+                o['passage_id'], o['stem_html'] = pid, sp[1]
+        for x in o.get('frq_parts') or []:
+            if x.get('scoring_html'):
+                x['scoring_html'] = clean_scoring(x['scoring_html'])
         figs = []
         for f in q.get('figures', []):
             uri, w = png_data_uri(os.path.join(form_dir, f['file']), a.dpi, a.scale)
@@ -407,6 +460,9 @@ def main():
                 fig_bytes += len(uri)
                 pg.append({'src': uri, 'alt': x.get('alt', 'page'), 'width': x.get('width') or w})
             o['pages'] = pg
+        if o.get('scoring_ref_html'):
+            o['scoring_ref_html'], nb = inline_imgs(o['scoring_ref_html'], form_dir, a)
+            fig_bytes += nb
         for x in o.get('frq_parts') or []:
             for k in ('prompt_html', 'scoring_html'):
                 if x.get(k):
@@ -422,11 +478,14 @@ def main():
             fig_bytes += nb
         out_qs.append(o)
     # directions text from the bank's parts_info (Chat A transcription of the booklet notes), if present
+    md = profile.pop('_mcq_directions', None)
     for p in profile['parts']:
         info = (bank.get('parts_info') or {}).get(p['part'])
-        if info:
+        if info and p.get('kind', 'mcq') != 'frq' and not md:   # #72 a subject with its own MCQ wording (profile) keeps it
             p['directions_html'] = directions_from_info(info)
     data = {'form_id': form_id, 'profile': profile, 'questions': out_qs}
+    if passages:
+        data['passages'] = passages
 
     os.makedirs(a.out, exist_ok=True)
     cname = const_name(form_id)

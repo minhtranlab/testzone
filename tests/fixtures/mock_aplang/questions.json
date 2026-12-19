@@ -1,0 +1,189 @@
+{
+ "form_id": "MOCK-APLANG",
+ "source_pdf": "(made up for engine tests)",
+ "questions": [
+  {
+   "qid": "MOCK-APLANG-A01",
+   "part": "A",
+   "display_no": 1,
+   "orig_no": 1,
+   "stem_html": "<div style=\"font-family:Georgia,serif;line-height:1.55;margin:0 0 1.2em;padding:.7em 1em;border:1px solid #ccc;border-radius:6px;background:#fcfcfa;overflow-x:auto\"><p style=\"margin:0 0 .5em\"><b>Questions 1–2.</b> Read the following made-up passage carefully before you choose your answers.</p><div style=\"position:relative;padding-left:3.2em;white-space:nowrap\">The lamplighter of a made-up town walked out each evening<br>with a ladder, a flame, and a habit of counting<br>the windows that were still dark. He kept the count<br>in a small notebook that nobody ever asked to see,<br><span style=\"position:absolute;left:0;width:2.4em;text-align:right;color:#777;font-size:.8em\">5</span>and the town believed its streets had always been bright.<br>When he retired, the notebook passed to a clerk.<br></div><p style=\"margin:.6em 0 0;font-size:.85em\"><b>Notes</b></p><p style=\"margin:.6em 0 0;font-size:.85em\">1 <b>lamplighter</b>: an invented note under the passage.</p></div><p><b>1.</b> The made-up speaker’s tone in lines 1–3 is best described as</p>",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up choice A1"
+    },
+    {
+     "label": "B",
+     "html": "made-up choice B1"
+    },
+    {
+     "label": "C",
+     "html": "made-up choice C1"
+    },
+    {
+     "label": "D",
+     "html": "made-up choice D1"
+    },
+    {
+     "label": "E",
+     "html": "made-up choice E1"
+    }
+   ],
+   "key": "B",
+   "tags": {
+    "topic": "Diction",
+    "topic_name": "Diction",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APLANG-A02",
+   "part": "A",
+   "display_no": 2,
+   "orig_no": 2,
+   "stem_html": "<div style=\"font-family:Georgia,serif;line-height:1.55;margin:0 0 1.2em;padding:.7em 1em;border:1px solid #ccc;border-radius:6px;background:#fcfcfa;overflow-x:auto\"><p style=\"margin:0 0 .5em\"><b>Questions 1–2.</b> Read the following made-up passage carefully before you choose your answers.</p><div style=\"position:relative;padding-left:3.2em;white-space:nowrap\">The lamplighter of a made-up town walked out each evening<br>with a ladder, a flame, and a habit of counting<br>the windows that were still dark. He kept the count<br>in a small notebook that nobody ever asked to see,<br><span style=\"position:absolute;left:0;width:2.4em;text-align:right;color:#777;font-size:.8em\">5</span>and the town believed its streets had always been bright.<br>When he retired, the notebook passed to a clerk.<br></div><p style=\"margin:.6em 0 0;font-size:.85em\"><b>Notes</b></p><p style=\"margin:.6em 0 0;font-size:.85em\">1 <b>lamplighter</b>: an invented note under the passage.</p></div><p><b>2.</b> The notebook (line 4) mainly serves to</p>",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up choice A2"
+    },
+    {
+     "label": "B",
+     "html": "made-up choice B2"
+    },
+    {
+     "label": "C",
+     "html": "made-up choice C2"
+    },
+    {
+     "label": "D",
+     "html": "made-up choice D2"
+    },
+    {
+     "label": "E",
+     "html": "made-up choice E2"
+    }
+   ],
+   "key": "D",
+   "tags": {
+    "topic": "Diction",
+    "topic_name": "Diction",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APLANG-A03",
+   "part": "A",
+   "display_no": 3,
+   "orig_no": 3,
+   "stem_html": "<div style=\"font-family:Georgia,serif;line-height:1.55;margin:0 0 1.2em;padding:.7em 1em;border:1px solid #ccc;border-radius:6px;background:#fcfcfa;overflow-x:auto\"><p style=\"margin:0 0 .5em\"><b>Questions 3–4.</b> Read the following made-up passage carefully before you choose your answers.</p><div style=\"position:relative;padding-left:3.2em;white-space:nowrap\">An imaginary letter writer argues that a library<br>should stay open at night, because the hours after<br>supper belong to people who work all day. She lists<br>the costs, then sets them beside the gain, and asks<br><span style=\"position:absolute;left:0;width:2.4em;text-align:right;color:#777;font-size:.8em\">5</span>the council to measure light by who can use it.<br></div><p style=\"margin:.6em 0 0;font-size:.85em\"><b>Notes</b></p><p style=\"margin:.6em 0 0;font-size:.85em\">1 <b>council</b>: another invented note.</p></div><p><b>3.</b> The letter writer’s main claim is that</p>",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up choice A3"
+    },
+    {
+     "label": "B",
+     "html": "made-up choice B3"
+    },
+    {
+     "label": "C",
+     "html": "made-up choice C3"
+    },
+    {
+     "label": "D",
+     "html": "made-up choice D3"
+    },
+    {
+     "label": "E",
+     "html": "made-up choice E3"
+    }
+   ],
+   "key": "A",
+   "tags": {
+    "topic": "Purpose",
+    "topic_name": "Purpose",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APLANG-A04",
+   "part": "A",
+   "display_no": 4,
+   "orig_no": 4,
+   "stem_html": "<div style=\"font-family:Georgia,serif;line-height:1.55;margin:0 0 1.2em;padding:.7em 1em;border:1px solid #ccc;border-radius:6px;background:#fcfcfa;overflow-x:auto\"><p style=\"margin:0 0 .5em\"><b>Questions 3–4.</b> Read the following made-up passage carefully before you choose your answers.</p><div style=\"position:relative;padding-left:3.2em;white-space:nowrap\">An imaginary letter writer argues that a library<br>should stay open at night, because the hours after<br>supper belong to people who work all day. She lists<br>the costs, then sets them beside the gain, and asks<br><span style=\"position:absolute;left:0;width:2.4em;text-align:right;color:#777;font-size:.8em\">5</span>the council to measure light by who can use it.<br></div><p style=\"margin:.6em 0 0;font-size:.85em\"><b>Notes</b></p><p style=\"margin:.6em 0 0;font-size:.85em\">1 <b>council</b>: another invented note.</p></div><p><b>4.</b> The final sentence (lines 4–5) mostly</p>",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up choice A4"
+    },
+    {
+     "label": "B",
+     "html": "made-up choice B4"
+    },
+    {
+     "label": "C",
+     "html": "made-up choice C4"
+    },
+    {
+     "label": "D",
+     "html": "made-up choice D4"
+    },
+    {
+     "label": "E",
+     "html": "made-up choice E4"
+    }
+   ],
+   "key": "E",
+   "tags": {
+    "topic": "Structure",
+    "topic_name": "Structure",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APLANG-F1",
+   "part": "F",
+   "display_no": 1,
+   "orig_no": 1,
+   "type": "frq",
+   "rubric_rows": true,
+   "stem_html": "<p><b>Question 1 (argument).</b> Made-up prompt: write an essay that argues your position on whether towns should keep lamps lit all night.</p><p>Write your essay on paper.</p>",
+   "figures": [],
+   "scoring_ref_html": "<p><b>The year’s own scoring notes</b></p><p>Made-up 0–9 holistic notes (teacher reference only).</p>",
+   "frq_parts": [
+    {
+     "label": "A",
+     "row_title": "Thesis",
+     "prompt_html": "Row A: Thesis",
+     "max_points": 1,
+     "scoring_html": "<table class=\"rub\"><tr><th>Points</th><th>Scoring criteria</th></tr><tr><td class=\"rub-pt\">0</td><td>made-up row A criteria</td></tr></table>"
+    },
+    {
+     "label": "B",
+     "row_title": "Evidence and Commentary",
+     "prompt_html": "Row B: Evidence and Commentary",
+     "max_points": 4,
+     "scoring_html": "<table class=\"rub\"><tr><th>Points</th><th>Scoring criteria</th></tr><tr><td class=\"rub-pt\">0</td><td>made-up row B criteria</td></tr></table>"
+    },
+    {
+     "label": "C",
+     "row_title": "Sophistication",
+     "prompt_html": "Row C: Sophistication",
+     "max_points": 1,
+     "scoring_html": "<table class=\"rub\"><tr><th>Points</th><th>Scoring criteria</th></tr><tr><td class=\"rub-pt\">0</td><td>made-up row C criteria</td></tr></table>"
+    }
+   ],
+   "tags": {
+    "topic": "Argument",
+    "topic_name": "Argument",
+    "tag_status": "est"
+   }
+  }
+ ]
+}

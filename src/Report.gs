@@ -217,7 +217,7 @@ function analyse_(session, rows, S, studentName) {
   var totalLimit = parts.reduce(function (a, p) { return a + p.limit_min; }, 0);
   { // #46: same actions for every attempt
     units.filter(function (U) { return U.status === UNIT_STATUS_.BAD; }).sort(function (a, b) { return a.k / a.t - b.k / b.t; }).slice(0, 2).forEach(function (U) {
-      var bad = U.topics.filter(function (T) { return T.dots.some(function (d) { return !isRightP_(d.p); }); }).map(function (T) { return sat ? T.name : T.code + ' ' + T.name; });
+      var bad = U.topics.filter(function (T) { return T.dots.some(function (d) { return !isRightP_(d.p); }); }).map(function (T) { return sat ? T.name : topicLabel_(T.code, T.name); });
       actions.push(sat ? '<b>Reteach ' + escHtml_(unitFull_(U.u)) + '.</b> Missed skills: ' + bad.map(escHtml_).join('; ') + '.'
                        : '<b>Reteach Unit ' + U.u + ' – ' + escHtml_(U.name) + '.</b> Missed topics: ' + bad.map(escHtml_).join('; ') + '.');
     });
@@ -385,6 +385,8 @@ function studentSittingsNote_(n) { return 'You took this test in ' + n + ' sitti
 /** The result page of one attempt — same content for the student and for the teacher (teacher adds nothing secret here).
  *  No key, no explanations. a = analyse_() output. */
 /** Short question code (#24 D): SAT RW1 → V1-21, RW2 → V2-05, M1 → M1-21, M2 → M2-07 (V = verbal module); AP A → A-12. */
+/** "1.4 Polynomial Functions" — the topic name once when the code is the name (AP Lang skills: "Diction", not "Diction Diction"). */
+function topicLabel_(code, name) { code = String(code || ''); name = String(name || ''); return !name || name === code ? code : (code ? code + ' ' + name : name); }
 function qCode_(part, no, sat) {
   var n = String(no).length < 2 ? '0' + no : String(no);
   if (!sat) return String(part) + '-' + n;
@@ -483,7 +485,7 @@ function studentView_(a, profile, asTeacher) {
       return { name: sat ? U.name : 'Unit ' + U.u + ' · ' + U.name, right: U.k, n: U.t,
                items: U.topics.map(function (T) {
                  var tq = byTopic[U.u + '|' + T.code] || [];
-                 var it = { name: sat ? T.name : T.code + ' ' + T.name, right: T.k, n: T.t,
+                 var it = { name: sat ? T.name : topicLabel_(T.code, T.name), right: T.k, n: T.t,
                           missed: tq.filter(function (q) { return !isRightP_(q.p); }).map(function (q) { return qRef_(q, sat); }),
                           slow: tq.filter(function (q) { return q.p === 'SLOW_RIGHT'; }).map(function (q) { return qRef_(q, sat); }) };
                  // #44 part 3, teacher: the practice line under each weak skill (not all right), with the level for SAT Math Lib
@@ -521,7 +523,7 @@ function studentView_(a, profile, asTeacher) {
     skills.sort(function (x, y) { return (x.k / x.t - y.k / y.t) || (y.t - x.t); });
     skills.forEach(function (T) {
       if (practise.length >= 3) return;
-      tip('Needs work: ' + (sat ? T.name : T.code + ' ' + T.name) + ' — ' + T.k + ' of ' + T.t + ' right.', T.code);
+      tip('Needs work: ' + (sat ? T.name : topicLabel_(T.code, T.name)) + ' — ' + T.k + ' of ' + T.t + ' right.', T.code);
     });
     if (a.counts.FAST_WRONG >= 2 && practise.length < 4) tip('Slow down: ' + a.counts.FAST_WRONG + ' answers were rushed and wrong. Read each question to the end.');
     if (a.counts.BLANK && practise.length < 4) tip('Never leave a blank: ' + plural_(a.counts.BLANK, 'blank') + '. A guess costs nothing.');

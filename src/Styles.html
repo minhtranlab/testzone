@@ -864,4 +864,27 @@ html.snapping .q.on::after, html.snapping .q-pass::after, html.snapping .q-side:
 .frq-rel { display: flex; gap: 8px; align-items: center; margin: 10px 0; font-weight: 600; } .frq-rel input { width: 20px; height: 20px; }
 .frq-by-l { font-size: 12px; margin-top: 6px; }
 @media (max-width: 700px) { .up-list { grid-template-columns: repeat(2, 1fr); } .frq-sc { margin-left: 0; } }
+/* ---------- #72 v1.20.1 AP presentation parity ---------- */
+/* image-only answer choices (graphs): letter circle left of its graph, top-aligned; graph at least 300 px wide (axis labels readable) */
+.ch.img-ch { align-items: flex-start; padding-top: 12px; padding-bottom: 12px; }
+.ch.img-ch.sel { padding-top: 10.5px; padding-bottom: 10.5px; }
+.ch.img-ch .ltr { margin-top: 2px; }
+.ch.img-ch .ctext img, .ch.img-ch .tz-choice-img { display: block; margin: 0; min-width: min(300px, 100%); max-width: 100%; height: auto; }
+/* AP Lang passage pane (split like SAT Reading and Writing): the set's passage with line numbers + footnotes */
+.q-pass .pass-set { font-family: "Noto Serif", Georgia, serif; font-size: 17px; line-height: 1.6; }
+.q-pass .pass-set > div { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+.q-pass .pass-set p { margin: 0 0 .7em; }
+/* long math / wide tables scroll inside their own box (phone), FRQ booklet + scoring boxes included */
+.frq-pr, .frq-guide, .frq-ref { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.frq-guide table, .frq-ref table { max-width: 100%; }
+/* Lang essays: rubric rows A / B / C (teacher enters 3 numbers) */
+.frq-rows .frq-row { margin-bottom: 12px; }
+.frq-rows .frq-l { display: inline-block; min-width: 54px; }
+table.rub { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 2px 0 6px; }
+table.rub th, table.rub td { border: 1px solid #d5dbe2; padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; }
+table.rub th { background: #f1f4f7; font-weight: 700; } table.rub td.rub-pt { width: 44px; text-align: center; font-weight: 700; }
+table.rub ul, .rub-dr ul { margin: 4px 0; padding-left: 18px; }
+.rub-dr summary, .frq-ref summary { cursor: pointer; font-weight: 600; color: #2b5d8f; font-size: 13.5px; }
+.rub-dr { font-size: 13.5px; margin-top: 4px; } .rub-dr p { margin: 6px 0 2px; }
+.frq-ref { margin: 4px 0 16px; font-size: 13.5px; border: 1px solid #e3e6ea; border-radius: 6px; padding: 6px 10px; background: #fbfcfd; }
 </style>

@@ -74,7 +74,7 @@ const keep = async (page, name) => { await shot(page, name); if (OUT) { fs.mkdir
   await page.waitForSelector('#v-upload.on .up-q');
   const up = await page.evaluate(() => ({ qs: [...document.querySelectorAll('#v-upload .up-q h2 span:first-child')].map(x => x.textContent), cam: document.querySelector('#v-upload .up-cam input').getAttribute('capture'),
     multi: document.querySelector('#v-upload .up-files input').multiple, timer: getComputedStyle(document.querySelector('#timer')).visibility, sub: document.querySelector('#up-submit').disabled }));
-  check(up.qs.join() === 'Question 1,Question 3' && up.cam === 'environment' && up.multi && up.timer === 'hidden' && !up.sub, 'one box per FRQ (Question 1, Question 3): "Take photo" (camera) + "Choose photos" (several), no clock');
+  check(up.qs.join() === 'Question 1,Question 2' && up.cam === 'environment' && up.multi && up.timer === 'hidden' && !up.sub, 'one box per FRQ (Question 1, Question 2 — #72 numbered 1..N): "Take photo" (camera) + "Choose photos" (several), no clock');
   const inp = n => page.$$('#v-upload .up-files input').then(a => a[n]);
   await (await inp(0)).setInputFiles([{ name: 'p1.png', mimeType: 'image/png', buffer: P1 }, { name: 'p2.png', mimeType: 'image/png', buffer: P2 }]);
   await (await inp(1)).setInputFiles([{ name: 'p3.png', mimeType: 'image/png', buffer: P3 }]);
@@ -146,7 +146,7 @@ const keep = async (page, name) => { await shot(page, name); if (OUT) { fs.mkdir
   await T.page.waitForFunction(b => /Saved ✓/.test(b.querySelector('.frq-st').textContent), bx, { timeout: 8000 });
   check(/5 \/ 6/.test(await T.page.textContent('#fb-go')), 'Save → "Saved ✓", the bar shows FRQ 1: 5 / 6 points');
   await keep(T.page, 'v120_teacher_scoring');
-  await T.page.click('#btn-next'); await T.page.waitForFunction(() => /FRQ 3/.test(document.querySelector('#fb-go').textContent));
+  await T.page.click('#btn-next'); await T.page.waitForFunction(() => /FRQ 2/.test(document.querySelector('#fb-go').textContent));
   bx = await fill([3, 1]);
   await T.page.waitForFunction(b => /Saved ✓/.test(b.querySelector('.frq-st').textContent), bx, { timeout: 8000 });
   check(/AP score 4/.test(await T.page.evaluate(b => b.querySelector('.frq-st').textContent, bx)), 'last FRQ saved → "AP score 4"');

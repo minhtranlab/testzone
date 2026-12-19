@@ -1,0 +1,225 @@
+{
+ "form_id": "MOCK-APCALC",
+ "source_pdf": "(made up for engine tests)",
+ "questions": [
+  {
+   "qid": "MOCK-APCALC-A01",
+   "part": "A",
+   "display_no": 1,
+   "orig_no": 1,
+   "stem_html": "Made-up calculus question A1: what is \\(2 + 2\\)?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "\\(4\\)"
+    },
+    {
+     "label": "B",
+     "html": "\\(5\\)"
+    },
+    {
+     "label": "C",
+     "html": "\\(6\\)"
+    },
+    {
+     "label": "D",
+     "html": "\\(7\\)"
+    }
+   ],
+   "key": "A",
+   "tags": {
+    "unit": 1,
+    "topic": "1.1",
+    "topic_name": "Made-up topic 1",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APCALC-A02",
+   "part": "A",
+   "display_no": 2,
+   "orig_no": 2,
+   "stem_html": "Made-up calculus question A2: what is \\(3 + 4\\)?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "\\(6\\)"
+    },
+    {
+     "label": "B",
+     "html": "\\(7\\)"
+    },
+    {
+     "label": "C",
+     "html": "\\(8\\)"
+    },
+    {
+     "label": "D",
+     "html": "\\(9\\)"
+    }
+   ],
+   "key": "B",
+   "tags": {
+    "unit": 1,
+    "topic": "1.1",
+    "topic_name": "Made-up topic 1",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APCALC-B01",
+   "part": "B",
+   "display_no": 1,
+   "orig_no": 76,
+   "stem_html": "Made-up calculus question B1: what is \\(5 + 6\\)?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "\\(8\\)"
+    },
+    {
+     "label": "B",
+     "html": "\\(9\\)"
+    },
+    {
+     "label": "C",
+     "html": "\\(10\\)"
+    },
+    {
+     "label": "D",
+     "html": "\\(11\\)"
+    }
+   ],
+   "key": "D",
+   "tags": {
+    "unit": 2,
+    "topic": "2.1",
+    "topic_name": "Made-up topic 2",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APCALC-B02",
+   "part": "B",
+   "display_no": 2,
+   "orig_no": 77,
+   "stem_html": "Made-up question B2: which graph shows the made-up line?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "<img class=\"tz-choice-img\" src=\"figures/g0.png\" alt=\"made-up graph A\">"
+    },
+    {
+     "label": "B",
+     "html": "<img class=\"tz-choice-img\" src=\"figures/g1.png\" alt=\"made-up graph B\">"
+    },
+    {
+     "label": "C",
+     "html": "<img class=\"tz-choice-img\" src=\"figures/g2.png\" alt=\"made-up graph C\">"
+    },
+    {
+     "label": "D",
+     "html": "<img class=\"tz-choice-img\" src=\"figures/g3.png\" alt=\"made-up graph D\">"
+    }
+   ],
+   "key": "C",
+   "tags": {
+    "unit": 2,
+    "topic": "2.1",
+    "topic_name": "Made-up topic 2",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APCALC-FA1",
+   "part": "FA",
+   "display_no": 1,
+   "orig_no": 1,
+   "type": "frq",
+   "stem_html": "Made-up free-response question (printed 1): \\(f(x) = 1x^2\\).",
+   "figures": [],
+   "frq_parts": [
+    {
+     "label": "a",
+     "prompt_html": "Made-up part (a).",
+     "max_points": 3,
+     "scoring_html": "<p><b>Scoring (as printed):</b></p><ul><li>1: made-up setup</li><li>2: made-up answer</li></ul><p><b>Total for this part: 3 points</b></p>"
+    },
+    {
+     "label": "b",
+     "prompt_html": "Made-up part (b).",
+     "max_points": 3,
+     "scoring_html": "<p><b>Scoring (as printed):</b></p><ul><li>1: made-up setup</li><li>2: made-up answer</li></ul><p><b>Total for this part: 3 points</b></p>"
+    }
+   ],
+   "tags": {
+    "unit": 1,
+    "topic": "1.1",
+    "topic_name": "Made-up topic 1",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APCALC-FB1",
+   "part": "FB",
+   "display_no": 1,
+   "orig_no": 2,
+   "type": "frq",
+   "stem_html": "Made-up free-response question (printed 2): \\(f(x) = 2x^2\\).",
+   "figures": [],
+   "frq_parts": [
+    {
+     "label": "a",
+     "prompt_html": "Made-up part (a).",
+     "max_points": 3,
+     "scoring_html": "<p><b>Scoring (as printed):</b></p><ul><li>1: made-up setup</li><li>2: made-up answer</li></ul><p><b>Total for this part: 3 points</b></p>"
+    },
+    {
+     "label": "b",
+     "prompt_html": "Made-up part (b).",
+     "max_points": 3,
+     "scoring_html": "<p><b>Scoring (as printed):</b></p><ul><li>1: made-up setup</li><li>2: made-up answer</li></ul><p><b>Total for this part: 3 points</b></p>"
+    }
+   ],
+   "tags": {
+    "unit": 1,
+    "topic": "1.1",
+    "topic_name": "Made-up topic 1",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APCALC-FB2",
+   "part": "FB",
+   "display_no": 2,
+   "orig_no": 3,
+   "type": "frq",
+   "stem_html": "Made-up free-response question (printed 3): \\(f(x) = 3x^2\\).",
+   "figures": [],
+   "frq_parts": [
+    {
+     "label": "a",
+     "prompt_html": "Made-up part (a).",
+     "max_points": 3,
+     "scoring_html": "<p><b>Scoring (as printed):</b></p><ul><li>1: made-up setup</li><li>2: made-up answer</li></ul><p><b>Total for this part: 3 points</b></p>"
+    },
+    {
+     "label": "b",
+     "prompt_html": "Made-up part (b).",
+     "max_points": 3,
+     "scoring_html": "<p><b>Scoring (as printed):</b></p><ul><li>1: made-up setup</li><li>2: made-up answer</li></ul><p><b>Total for this part: 3 points</b></p>"
+    }
+   ],
+   "tags": {
+    "unit": 1,
+    "topic": "1.1",
+    "topic_name": "Made-up topic 1",
+    "tag_status": "est"
+   }
+  }
+ ]
+}

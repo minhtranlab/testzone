@@ -1,0 +1,216 @@
+{
+ "form_id": "MOCK-APECON",
+ "source_pdf": "(made up for engine tests)",
+ "questions": [
+  {
+   "qid": "MOCK-APECON-A01",
+   "part": "A",
+   "display_no": 1,
+   "orig_no": 1,
+   "stem_html": "Made-up economics question 1: which made-up policy is best?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up policy A"
+    },
+    {
+     "label": "B",
+     "html": "made-up policy B"
+    },
+    {
+     "label": "C",
+     "html": "made-up policy C"
+    },
+    {
+     "label": "D",
+     "html": "made-up policy D"
+    },
+    {
+     "label": "E",
+     "html": "made-up policy E"
+    }
+   ],
+   "key": "A",
+   "tags": {
+    "unit": 1,
+    "topic": "",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APECON-A02",
+   "part": "A",
+   "display_no": 2,
+   "orig_no": 2,
+   "stem_html": "Made-up economics question 2: which made-up policy is best?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up policy A"
+    },
+    {
+     "label": "B",
+     "html": "made-up policy B"
+    },
+    {
+     "label": "C",
+     "html": "made-up policy C"
+    },
+    {
+     "label": "D",
+     "html": "made-up policy D"
+    },
+    {
+     "label": "E",
+     "html": "made-up policy E"
+    }
+   ],
+   "key": "B",
+   "tags": {
+    "unit": 1,
+    "topic": "",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APECON-A03",
+   "part": "A",
+   "display_no": 3,
+   "orig_no": 3,
+   "stem_html": "Made-up economics question 3: which made-up policy is best?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up policy A"
+    },
+    {
+     "label": "B",
+     "html": "made-up policy B"
+    },
+    {
+     "label": "C",
+     "html": "made-up policy C"
+    },
+    {
+     "label": "D",
+     "html": "made-up policy D"
+    },
+    {
+     "label": "E",
+     "html": "made-up policy E"
+    }
+   ],
+   "key": "C",
+   "tags": {
+    "unit": 1,
+    "topic": "",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APECON-A04",
+   "part": "A",
+   "display_no": 4,
+   "orig_no": 4,
+   "stem_html": "Made-up economics question 4: which made-up policy is best?",
+   "figures": [],
+   "choices": [
+    {
+     "label": "A",
+     "html": "made-up policy A"
+    },
+    {
+     "label": "B",
+     "html": "made-up policy B"
+    },
+    {
+     "label": "C",
+     "html": "made-up policy C"
+    },
+    {
+     "label": "D",
+     "html": "made-up policy D"
+    },
+    {
+     "label": "E",
+     "html": "made-up policy E"
+    }
+   ],
+   "key": "D",
+   "tags": {
+    "unit": 1,
+    "topic": "",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APECON-F1",
+   "part": "F",
+   "display_no": 1,
+   "orig_no": 1,
+   "type": "frq",
+   "stem_html": "Made-up economics free-response question 1.",
+   "figures": [],
+   "frq_parts": [
+    {
+     "label": "a",
+     "prompt_html": "Made-up part (a).",
+     "max_points": 10,
+     "scoring_html": "<p>made-up guideline</p>"
+    }
+   ],
+   "tags": {
+    "unit": 1,
+    "topic": "",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APECON-F2",
+   "part": "F",
+   "display_no": 2,
+   "orig_no": 2,
+   "type": "frq",
+   "stem_html": "Made-up economics free-response question 2.",
+   "figures": [],
+   "frq_parts": [
+    {
+     "label": "a",
+     "prompt_html": "Made-up part (a).",
+     "max_points": 5,
+     "scoring_html": "<p>made-up guideline</p>"
+    }
+   ],
+   "tags": {
+    "unit": 1,
+    "topic": "",
+    "tag_status": "est"
+   }
+  },
+  {
+   "qid": "MOCK-APECON-F3",
+   "part": "F",
+   "display_no": 3,
+   "orig_no": 3,
+   "type": "frq",
+   "stem_html": "Made-up economics free-response question 3.",
+   "figures": [],
+   "frq_parts": [
+    {
+     "label": "a",
+     "prompt_html": "Made-up part (a).",
+     "max_points": 5,
+     "scoring_html": "<p>made-up guideline</p>"
+    }
+   ],
+   "tags": {
+    "unit": 1,
+    "topic": "",
+    "tag_status": "est"
+   }
+  }
+ ]
+}
