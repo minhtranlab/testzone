@@ -213,6 +213,8 @@ def expand_ap(profile, bank):
     profile.setdefault('exam', P['subject'])
     profile.setdefault('track', P['track'])
     profile['pause_allowed_between_parts'] = True
+    profile.setdefault('question_font', 'serif')              # #72 Bluebook look as SAT: question text + choices in a serif face
+    profile.setdefault('annotate_label', 'Highlights & Notes')
     profile['ap'] = {'profile_id': pid, 'subject': P['subject'], 'format': P.get('format', ''),
                      'key_status': profile.get('key_status', 'official'), 'unit_test': bool(profile.get('unit_test')),
                      'sections': secs, 'all_parts': full, 'whole_exam': [x['part'] for x in parts] == full and not profile.get('unit_test'),

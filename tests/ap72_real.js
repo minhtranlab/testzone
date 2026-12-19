@@ -59,7 +59,7 @@ const TC = 'TEACH-72R';
           if (part.layout === 'split' && !m.split) why.push('no split pane');
           if (why.length) issues.push(m.part + ':' + m.num + ' ' + m.qid + ' — ' + why.join('; '));
         });
-        const D = R[dev] = { questions: qs.length, expected: mcq.length + frq.length, issues, dirs: run.dirs.map(d => d.title), card: run.cardTitle,
+        const D = R[dev] = { questions: qs.length, expected: mcq.length + frq.length, issues, dirs: run.dirs.map(d => d.title), part_build_ms: run.dirs.map(d => d.ms), card: run.cardTitle,
           nav: qs.map(m => m.nav).filter((x, i, a) => a.indexOf(x) === i).length, seconds: Math.round((Date.now() - t1) / 1000) };
         if (dev === 'ipad') {
           D.image_choices = qs.filter(m => m.imgCh.length).map(m => ({ qid: m.qid, part: m.part, no: m.num, sizes: m.imgCh.map(c => c.L + ' ' + c.w + '×' + c.h) }));

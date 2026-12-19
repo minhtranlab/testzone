@@ -72,6 +72,7 @@ const keep = async (page, name) => { await shot(page, name); if (OUT) { fs.mkdir
   check(q.map(m => m.part + ':' + m.num + ':' + m.nav.replace('Question ', '')).join(' ') === 'A:1:1 of 2 A:2:2 of 2 B:1:1 of 2 B:2:2 of 2 FA:1:1 of 3 FB:2:2 of 3 FB:3:3 of 3',
     'number box + "Question X of N": Part A 1–2, Part B 1–2 (printed 76–77), Section II 1 · 2 · 3 of 3 (' + q.map(m => m.part + m.num).join(' ') + ')');
   check(q.map(m => m.part + ':' + (m.calc ? 'calc' : 'no')).join() === 'A:no,A:no,B:calc,B:calc,FA:calc,FB:no,FB:no', 'Desmos button exactly in the calculator parts (Part B, FRQ Part A), never in Part A / FRQ Part B');
+  check(q.every(m => /Noto Serif/.test(m.serif)), 'question text in the serif face of the SAT screens (' + q[0].serif.split(',')[0] + ')');
   const gq = q.find(m => m.imgCh.length);
   check(gq && gq.imgCh.length === 4 && gq.imgCh.every(c => c.left && c.top && c.w >= 300), 'graph choices: letter circle left of its graph, top-aligned, graph ≥ 300 px wide (' + (gq ? gq.imgCh.map(c => c.L + ' ' + c.w + '×' + c.h).join(', ') : '-') + ')');
   check(!bad1.length && q.length === 7, 'render check, 7 questions: 0 MathJax errors / raw TeX, 0 broken images, no sideways overflow, choices = data' + (bad1.length ? ' — ' + JSON.stringify(bad1[0]) : ''));

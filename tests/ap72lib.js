@@ -38,7 +38,9 @@ async function toQuestion(page, info) {
     if (st === 'q' || st === 'upload' || st === 'result') { if (st === 'q') await H.waitMath(page); return st; }
     if (st === 'begin') {
       if (info) info.push(await page.evaluate(() => ({ title: document.querySelector('#tb-title').textContent, text: document.querySelector('#v-directions').innerText })));
-      await page.click('#btn-begin'); await page.waitForSelector('#v-question.on .q.on', { timeout: 60000 }); await H.waitMath(page); return 'q';
+      const t0 = Date.now(); await page.click('#btn-begin'); await page.waitForSelector('#v-question.on .q.on', { timeout: 60000 }); await H.waitMath(page);
+      if (info && info.length) info[info.length - 1].ms = Date.now() - t0;     // Begin → the part's questions built + typeset
+      return 'q';
     }
     await page.click(st === 'resume' ? '#btn-resume' : '#btn-cont'); await sleep(200);
   }
