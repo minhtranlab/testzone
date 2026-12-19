@@ -12,7 +12,7 @@
 
 var SHEET_ID = '1J4hiHL4qq-lcSlMZtzAwssIYpX36Wgff5NGhAYUZekY';           // "Test Zone – Data" (minhtranipad@gmail.com)
 var FORM_FILES_FOLDER_ID = '1Nd3X_obFvl8Tkw_zweZA4sNp0-ITtLAo';      // Drive: Test Zone › Test Zone - Form Files (private)
-var APP_VERSION = 'v1.20.1 (2026-12-19, AP exams: any AP subject from a profile, FRQ on paper + photo upload, teacher scoring by the rubric, AP score 1–5, unit tests, "unofficial" label · AP looks like SAT: Lang split pane, essays in 3 rubric rows, numbering per part, graph choices)';
+var APP_VERSION = 'v1.21 (2026-12-19, the teacher ticks each student\'s subjects · v1.20.1: 2026-12-19, AP exams: any AP subject from a profile, FRQ on paper + photo upload, teacher scoring by the rubric, AP score 1–5, unit tests, "unofficial" label · AP looks like SAT: Lang split pane, essays in 3 rubric rows, numbering per part, graph choices)';
 var APP_BUILD = 'dev';  // replaced by the GitHub Action with the commit id → the Sheet update (Update.gs) runs once per deploy
 
 /* ============================== web app ============================== */
@@ -597,7 +597,8 @@ function listFormsRun_(code) {
   out = out.map(function (f, i) { return [f, i]; }).sort(function (a, b) { var x = /^SAT/i.test(a[0].exam) ? 0 : 1, y = /^SAT/i.test(b[0].exam) ? 0 : 1; return x - y || a[1] - b[1]; })
            .map(function (x) { return x[0]; }); // #35: SAT tests first, then the others (mock order); same order inside
   var hx = homeExtras_(st, asg, out, sessions); // #35: hero, pick-up, greeting (no estimate on the home)
-  return { ok: true, forms: asg.concat(out), past: past, first_name: hx.first_name, welcome: hx.welcome, hero: hx.hero, pickup: hx.pickup };
+  var noSubjects = ticksOf_(String(st.track || ''), subjectList_()).length === 0;   // #77 nothing ticked: only assigned tests show
+  return { ok: true, forms: asg.concat(out), past: past, first_name: hx.first_name, welcome: hx.welcome, hero: hx.hero, pickup: hx.pickup, no_subjects: noSubjects };
 }
 
 /** Attempts of one card (form + scope) for My Tests. */

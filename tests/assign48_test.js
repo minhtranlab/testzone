@@ -28,7 +28,7 @@ const SAT = 'MOCK-SAT98', TC = 'TEACH-48-AS';
   console.log('[teacher: Assign tab]');
   const { page } = await E.newPage('desktop1280');
   await H.login(page, E.url, TC.toLowerCase()); await page.waitForSelector('#scr-teacher.on .t-card');
-  check((await page.$$eval('.t-tabs button', b => b.map(x => x.textContent))).join() === 'Students,Classes,Assign', 'teacher tabs: Students · Classes · Assign');
+  check((await page.$$eval('.t-tabs button', b => b.map(x => x.textContent))).join() === 'Students,Classes,Assign,Students & subjects', 'teacher tabs: Students · Classes · Assign · Students & subjects (#77)');
   await page.click('#t-tab-as'); await page.waitForSelector('#as-form');
   check(/No assignment is on/.test(await page.textContent('#t-assign')), 'no assignment yet');
   await page.selectOption('#as-form', SAT); await page.waitForSelector('#t-assign input[name="as-part"]');

@@ -51,6 +51,7 @@ run node ap64ui_test.js                         # #64 v1.20 AP in the browser: F
 run node ap72_test.js                           # #72 v1.20.1 AP looks like SAT: Lang split pane + shared highlights, essay rubric rows, numbering per part / Section II, calculator per part, graph choices, subject directions, fewer MCQ, render check iPad / phone / laptop
 run node ap74_test.js                           # #74 v1.20.1 AP: leave after every part (FRQ too), paper FRQ wording, Lang essays typed in the app (own private rows, reload / offline / other device / resend / late), teacher scores typed essays, older-format line, Highlights & Notes
 run node registry76_test.js                      # #76 v1.20.1 production registry: 47 forms (5 SAT unchanged + 42 AP = handoff profiles), profiles only (no stems / keys / scoring text), APCAB-2012 new profile keeps parts A, B
+run node subjects77_test.js                     # #77 v1.21 teacher ticks each student's subjects: all old track values read, profile + grid save (teacher code, resend-safe, Track_Log), student home follows at once, assignments still show, iPad / phone
 run node guard_test.js
 run node grid_proof.js
 run node report_sheet_test.js

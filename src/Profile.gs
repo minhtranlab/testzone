@@ -79,6 +79,7 @@ function teacherStudentProfileRun_(code, studentCode) {
   return {
     ok: true,
     student: { code: c, name: name, track: String(st.track || ''), active: isYes_(st.active), note: String(st.note || ''),
+               subjects: subjectList_(), ticks: ticksOf_(String(st.track || ''), subjectList_()),   // #77
                classes: mine.filter(function (x) { return x.active; }).map(function (x) { return { id: x.class_id, name: x.name }; }),
                all_classes: cls.map(function (x) { return { id: x.class_id, name: x.name, active: x.active, member: x.codes.indexOf(c) >= 0 }; }) },
     last: last ? { session_id: last.session_id, title: last.title, scope_label: last.scope_label, date: last.date, available: last.available } : null,

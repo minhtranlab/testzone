@@ -74,7 +74,7 @@ const TC = 'TEACH-59-PRF';
     await page.fill('#t-filter', 'sat only');
     await page.click('#t-list .stu-link[data-stu="T03"]'); await page.waitForSelector('#result-body .prof-page');
     const secs = await page.$$eval('#result-body .prof-sec', a => a.map(x => x.querySelector('h2').textContent + (x.open ? '' : '(folded)')));
-    check(secs.join(' | ') === 'Score history | Skills across all tests | Mistake types | Attempts | Edit(folded)', 'Students list name → profile: ' + secs.join(' · '));
+    check(secs.join(' | ') === 'Subjects | Score history | Skills across all tests | Mistake types | Attempts | Edit(folded)', 'Students list name → profile: ' + secs.join(' · '));
     check(/T03/.test(await page.textContent('.prof-sub')) && /PF59/.test(await page.textContent('.prof-sub')) && /Last test/.test(await page.textContent('.prof-sub')), 'header: code · classes · last test');
     const ch = await page.$$eval('.sc-chart path', a => a.map(x => x.getAttribute('class')));
     check(ch.includes('sc-t') && ch.includes('sc-rw') && ch.includes('sc-m') && /not estimated/.test(await page.textContent('.sc-chart')), 'line chart: total, RW, Math; the M1-only test shows as "not estimated"');

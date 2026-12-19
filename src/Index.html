@@ -209,7 +209,7 @@
       <div class="tb-acts"><span class="t-refresh" data-rkey="t:home"><button class="btn-outline t-rbtn" type="button">Refresh</button><span class="t-upd"></span></span><button class="btn-plain" id="t-logout">Sign out</button></div>
     </div>
     <div class="home-body">
-      <div class="t-tabs" role="tablist"><button type="button" role="tab" id="t-tab-st" class="on">Students</button><button type="button" role="tab" id="t-tab-cl">Classes</button><button type="button" role="tab" id="t-tab-as">Assign</button></div>
+      <div class="t-tabs" role="tablist"><button type="button" role="tab" id="t-tab-st" class="on">Students</button><button type="button" role="tab" id="t-tab-cl">Classes</button><button type="button" role="tab" id="t-tab-as">Assign</button><button type="button" role="tab" id="t-tab-sb">Students &amp; subjects</button></div>
       <div id="t-pane-st">
         <h1>Students</h1>
         <p class="sub">Open an attempt to see the result page the student saw, then every question with the student's answer.</p>
@@ -220,6 +220,11 @@
         <h1>Classes</h1>
         <p class="sub">Go over one test with several students at once: open a class, pick a test (and a part).</p>
         <div id="t-classes"><div class="spinner"></div></div>
+      </div>
+      <div id="t-pane-sb" hidden>
+        <h1>Students &amp; subjects</h1>
+        <p class="sub">Tick the subjects each student studies. The student sees only those tests (and anything you assign).</p>
+        <div id="t-subjects"><div class="spinner"></div></div>
       </div>
       <div id="t-pane-as" hidden>
         <h1>Assign</h1>

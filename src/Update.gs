@@ -74,6 +74,7 @@ function doUpdate_() {
     ['time norms', ensureTimeNorms_],
     ['classes', ensureClasses_],
     ['assignments', ensureAssignments_],
+    ['track log', ensureTrackLog_],   // #77 Track_Log (created once, append only)
     ['questions', function () { return resyncQuestions_() + '\n' + importQuestions_(); }],
     ['reports', rebuildAll_],
     ['report tab', redrawReportTab_],

@@ -163,7 +163,8 @@
       var box = $('#home-list'); box.innerHTML = '';
       var fn = r.first_name || A.student.name || '';
       $('#home-hello').textContent = 'Hi ' + fn + '. ' + (r.welcome ? 'Welcome to Test Zone.' : r.hero ? 'Here is your next test.' : 'Here are your tests.');
-      if (!r.forms.length && !(r.past || []).length) { box.innerHTML = '<div class="empty">No tests for your program yet. Ask your teacher.</div>'; return; }
+      if (!r.forms.length && !(r.past || []).length) { box.innerHTML = '<div class="empty" id="home-nosub">' + (r.no_subjects ? 'No subjects yet \u2014 ask your teacher.' : 'No tests for your program yet. Ask your teacher.') + '</div>'; return; }
+      if (r.no_subjects) box.appendChild(el('p', { class: 'muted', id: 'home-nosub' }, 'No subjects yet \u2014 ask your teacher. Only the tests your teacher assigns show here.'));   // #77
       // #35 hero ("Assigned by your teacher" / "Next test") + "Pick up where you stopped"
       var pick = r.pickup || [];
       if (r.hero || pick.length) {
@@ -1542,10 +1543,10 @@
       }).catch(fail);
     } else {
       back = keepView($('#scr-teacher'));
-      var tab = A.tTab === 'classes' || A.tTab === 'assign' ? A.tTab : 'students';
-      var fn = tab === 'classes' ? 'teacherClasses' : tab === 'assign' ? 'teacherAssignData' : 'teacherOverview';
+      var tab = A.tTab === 'classes' || A.tTab === 'assign' || A.tTab === 'subjects' ? A.tTab : 'students';
+      var fn = tab === 'classes' ? 'teacherClasses' : tab === 'assign' ? 'teacherAssignData' : tab === 'subjects' ? 'teacherSubjects' : 'teacherOverview';
       call(fn, A.code).then(function (r) {
-        if (tab === 'classes') { A.cdata = r; renderClasses(); } else if (tab === 'assign') { A.adata = r; renderAssign(); } else { A.tdata = r.students; renderTeacher(); }
+        if (tab === 'classes') { A.cdata = r; renderClasses(); } else if (tab === 'subjects') { A.sbdata = r; renderSubjects(); } else if (tab === 'assign') { A.adata = r; renderAssign(); } else { A.tdata = r.students; renderTeacher(); }
         stamp(key); done(); back();
       }).catch(fail);
     }
@@ -1560,7 +1561,7 @@
   /** A function that brings back the page the profile was opened from (tab, class screen, result page; scroll). */
   function profBackHere() {
     var y = [$('#scr-result').scrollTop, window.scrollY || 0, ($('#scr-teacher') || {}).scrollTop || 0];
-    if ($('#scr-teacher').classList.contains('on')) { var tab = A.tTab || 'students'; return function () { show('scr-teacher'); tTab(tab === 'classes' || tab === 'assign' ? tab : 'students'); if (tab !== 'classes' && tab !== 'assign') renderTeacher(); $('#scr-teacher').scrollTop = y[2]; window.scrollTo(0, y[1]); }; }
+    if ($('#scr-teacher').classList.contains('on')) { var tab = A.tTab || 'students'; return function () { show('scr-teacher'); tTab(tab === 'classes' || tab === 'assign' || tab === 'subjects' ? tab : 'students'); if (tab !== 'classes' && tab !== 'assign' && tab !== 'subjects') renderTeacher(); $('#scr-teacher').scrollTop = y[2]; window.scrollTo(0, y[1]); }; }
     if ($('#result-body .cls-page') && A.cls) { var C = A.cls; return function () { A.cls = C; show('scr-result'); renderClass(); $('#scr-result').scrollTop = y[0]; window.scrollTo(0, y[1]); }; }
     if ($('#result-body .prof-page') && A.prof) { var P = A.prof, bk = A.profBack; return function () { A.prof = P; A.profBack = bk; show('scr-result'); renderProfile(); }; }
     if (A.result && $('#result-body .res-page')) { var R = A.result; return function () { show('scr-result'); renderResult(R); $('#scr-result').scrollTop = y[0]; window.scrollTo(0, y[1]); }; }
@@ -1573,7 +1574,7 @@
     call('teacherStudentProfile', A.code, code).then(function (d) { UPD['prof:' + d.student.code] = Date.now(); A.prof = d; A.profBack = back; A.profEdit = false; renderProfile(); })
       .catch(function (e) { toast(errMsg(e), 4000); back(); });
   }
-  var PROF_OPEN = { hist: true, skills: true, mist: true, att: true, edit: false };
+  var PROF_OPEN = { subj: true, hist: true, skills: true, mist: true, att: true, edit: false };
   function profSec(k, title, body, extra) { return '<details class="card prof-sec" data-sec="' + k + '"' + (PROF_OPEN[k] ? ' open' : '') + '><summary><h2>' + title + '</h2>' + (extra || '') + '</summary>' + body + '</details>'; }
   function scoreChart(hist) {
     var pts = hist.filter(function (x) { return x.sat; }); if (pts.length < 1 || !pts.some(function (x) { return x.total || x.est_rw || x.est_math; })) return '';
@@ -1600,6 +1601,11 @@
     h += '<div class="prof-acts"><button type="button" class="btn-blue" id="pf-assign">New assignment for ' + esc(s.name.split(' ')[0]) + '</button>' +
       (d.last && d.last.available ? '<button type="button" class="btn-outline" id="pf-latest">Open latest result</button>' : '') +
       '<button type="button" class="btn-outline" id="pf-edit">Edit</button></div>';
+    // #77 subjects: the teacher ticks what the student studies; the student sees only those tests (assignments always show)
+    var sbb = '<div class="sb-pick">' + s.subjects.map(function (x) {
+      return '<label class="sb-chip"><input type="checkbox" class="pf-sub" value="' + esc(x.exam) + '"' + (s.ticks.indexOf(x.exam) >= 0 ? ' checked' : '') + '> <span>' + esc(x.exam) + ' <span class="muted nowrap">(' + x.n + (x.n === 1 ? ' test' : ' tests') + ')</span></span></label>'; }).join('') + '</div>' +
+      '<div class="prof-row"><button type="button" class="btn-blue" id="pf-sub-save">Save subjects</button><span class="muted" id="pf-sub-msg"></span></div>';
+    h += profSec('subj', 'Subjects', sbb, '<span class="muted">' + (s.ticks.length ? esc(s.ticks.join(', ')) : 'none ticked') + '</span>');
     // score history
     var hb = scoreChart(d.history) + (d.history.length ? '<div class="tbl-wrap"><table class="attempts prof-hist"><tr><th>Date</th><th>Test</th><th>Right</th><th>RW</th><th>Math</th><th>Estimated score</th></tr>' + d.history.slice().reverse().map(function (x) {
       var est = x.total ? '<b>' + x.total + '</b> <span class="muted">(RW ' + x.est_rw + ' · Math ' + x.est_math + ')</span>' : (x.est_rw || x.est_math) ? (x.est_rw ? 'RW <b>' + x.est_rw + '</b> ' : '') + (x.est_math ? 'Math <b>' + x.est_math + '</b>' : '') :
@@ -1645,6 +1651,12 @@
     $('#pf-edit').onclick = function () { PROF_OPEN.edit = true; var e = $('#result-body .prof-sec[data-sec="edit"]'); e.open = true; e.scrollIntoView({ block: 'start', behavior: 'smooth' }); $('#pf-name').focus(); };
     $$('#result-body .pf-res').forEach(function (b) { b.onclick = function () { profOpenResult(b.getAttribute('data-sid')); }; });
     $$('#result-body .pf-go').forEach(function (b) { b.onclick = function () { openReview(b.getAttribute('data-sid'), true, b.getAttribute('data-q') || null); }; });
+    $('#pf-sub-save').onclick = function () {
+      var bt = $('#pf-sub-save'); bt.disabled = true; $('#pf-sub-msg').textContent = 'Saving…';
+      call('teacherSetSubjects', A.code, s.code, $$('#result-body .pf-sub:checked').map(function (x) { return x.value; }))
+        .then(function (r) { s.track = r.student.track; s.ticks = r.student.ticks; A.tdata = null; A.cdata = null; A.adata = null; A.sbdata = null; PROF_OPEN.subj = true; renderProfile(); $('#pf-sub-msg').textContent = 'Saved'; toast('Saved', 1500); })
+        .catch(function (e) { $('#pf-sub-msg').textContent = errMsg(e); bt.disabled = false; });
+    };
     $('#pf-save').onclick = function () {
       var bt = $('#pf-save'); bt.disabled = true; $('#pf-msg').textContent = 'Saving…';
       call('teacherStudentEdit', A.code, s.code, { name: $('#pf-name').value, classes: $$('#result-body .pf-cls:checked').map(function (x) { return x.value; }) })
@@ -3117,7 +3129,7 @@
   function showTeacher() {
     A.resProf = null;
     show('scr-teacher');
-    if (A.tTab === 'classes' || A.tTab === 'assign') { tTab(A.tTab); return; }
+    if (A.tTab === 'classes' || A.tTab === 'assign' || A.tTab === 'subjects') { tTab(A.tTab); return; }
     $('#t-list').innerHTML = '<div class="spinner"></div>';
     call('teacherOverview', A.code).then(function (r) {
       A.tdata = r.students; stamp('t:home');
@@ -3154,13 +3166,61 @@
     $('#t-tab-st').onclick = function () { A.tTab = 'students'; tTab('students'); if (!A.tdata) showTeacher(); };
     $('#t-tab-cl').onclick = function () { A.tTab = 'classes'; tTab('classes'); };
     $('#t-tab-as').onclick = function () { A.tTab = 'assign'; tTab('assign'); };
+    $('#t-tab-sb').onclick = function () { A.tTab = 'subjects'; tTab('subjects'); };
   }
   function tTab(t) {
-    var st = t !== 'classes' && t !== 'assign';
-    $('#t-tab-st').classList.toggle('on', st); $('#t-tab-cl').classList.toggle('on', t === 'classes'); $('#t-tab-as').classList.toggle('on', t === 'assign');
-    $('#t-pane-st').hidden = !st; $('#t-pane-cl').hidden = t !== 'classes'; $('#t-pane-as').hidden = t !== 'assign';
+    var st = t !== 'classes' && t !== 'assign' && t !== 'subjects';
+    $('#t-tab-st').classList.toggle('on', st); $('#t-tab-cl').classList.toggle('on', t === 'classes'); $('#t-tab-as').classList.toggle('on', t === 'assign'); $('#t-tab-sb').classList.toggle('on', t === 'subjects');
+    $('#t-pane-st').hidden = !st; $('#t-pane-cl').hidden = t !== 'classes'; $('#t-pane-as').hidden = t !== 'assign'; $('#t-pane-sb').hidden = t !== 'subjects';
     if (t === 'classes') showClasses();
     if (t === 'assign') showAssign();
+    if (t === 'subjects') showSubjects();
+  }
+
+  /* ================= #77 Students & subjects: one grid (students × subjects), same save as the profile ================= */
+  function showSubjects() {
+    $('#t-subjects').innerHTML = '<div class="spinner"></div>';
+    call('teacherSubjects', A.code).then(function (r) { A.sbdata = r; A.sbEdit = {}; stamp('t:home'); renderSubjects(); })
+      .catch(function (e) { $('#t-subjects').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
+  }
+  function sbTicks(s) { return (A.sbEdit && A.sbEdit[s.code]) || s.ticks; }
+  function sbDirty() { var n = 0; (A.sbdata.students || []).forEach(function (s) { var e = A.sbEdit[s.code]; if (e && e.slice().sort().join('|') !== s.ticks.slice().sort().join('|')) n++; }); return n; }
+  function renderSubjects() {
+    var d = A.sbdata, F = A.sbF = A.sbF || { q: '', cls: '' }, subs = d.subjects;
+    var q = String(F.q || '').trim().toLowerCase();
+    var list = d.students.filter(function (s) { return (!q || (s.name + ' ' + s.code).toLowerCase().indexOf(q) >= 0) && (!F.cls || s.classes.indexOf(F.cls) >= 0); });
+    var h = '<div class="sb-bar">' + (d.classes.length ? '<select id="sb-cls" class="field t-filter" aria-label="Class"><option value="">All students</option>' + d.classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cls === c.id ? ' selected' : '') + '>Class ' + esc(c.name) + '</option>'; }).join('') + '</select>' : '') +
+      '<input id="sb-q" class="field t-filter" placeholder="Filter by name or code" autocomplete="off" value="' + esc(F.q) + '">' +
+      '<button type="button" class="btn-blue" id="sb-save" disabled>Save changes</button><span class="muted" id="sb-msg"></span></div>';
+    h += '<div class="tbl-wrap sb-wrap"><table class="attempts sb-grid' + (d.students.length < 300 ? ' sb-sticky' : '') + '"><thead><tr><th class="sb-name">Student</th>' + subs.map(function (x) {
+      return '<th class="sb-sub" title="' + esc(x.exam) + '">' + esc(x.exam.replace(/^AP /, 'AP ')) + '<div class="muted small">' + x.n + (x.n === 1 ? ' test' : ' tests') + '</div></th>'; }).join('') + '</tr></thead><tbody>' +
+      list.map(function (s) {
+        var on = sbTicks(s);
+        return '<tr class="' + (s.active ? '' : 'sb-off') + '" data-code="' + esc(s.code) + '"><td class="sb-name">' + stuLink(s.code, s.name) + ' <span class="muted small">' + esc(s.code) + (s.active ? '' : ' · locked') + '</span></td>' + subs.map(function (x) {
+          return '<td class="sb-cell"><input type="checkbox" class="sb-tick" data-exam="' + esc(x.exam) + '" aria-label="' + esc(s.name + ' — ' + x.exam) + '"' + (on.indexOf(x.exam) >= 0 ? ' checked' : '') + '></td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
+      (list.length ? '' : '<div class="empty">No students match.</div>');
+    $('#t-subjects').innerHTML = h;
+    var upd = function () { var n = sbDirty(); $('#sb-save').disabled = !n; $('#sb-save').textContent = n ? 'Save changes (' + n + ')' : 'Save changes'; };
+    $$('#t-subjects .sb-tick').forEach(function (b) {
+      b.onchange = function () {
+        var code = b.closest('tr').getAttribute('data-code'), s = d.students.filter(function (x) { return x.code === code; })[0];
+        var cur = sbTicks(s).slice(), i = cur.indexOf(b.getAttribute('data-exam'));
+        if (b.checked && i < 0) cur.push(b.getAttribute('data-exam')); if (!b.checked && i >= 0) cur.splice(i, 1);
+        A.sbEdit[code] = cur; $('#sb-msg').textContent = ''; upd();
+      };
+    });
+    $('#sb-q').oninput = function () { F.q = this.value; var pos = this.selectionStart; renderSubjects(); var n = $('#sb-q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} };
+    var sc = $('#sb-cls'); if (sc) sc.onchange = function () { F.cls = this.value; renderSubjects(); };
+    $('#sb-save').onclick = function () {
+      var ch = []; d.students.forEach(function (s) { var e = A.sbEdit[s.code]; if (e && e.slice().sort().join('|') !== s.ticks.slice().sort().join('|')) ch.push({ code: s.code, exams: e }); });
+      if (!ch.length) return;
+      var bt = $('#sb-save'); bt.disabled = true; $('#sb-msg').textContent = 'Saving…';
+      call('teacherSetSubjectsBulk', A.code, ch).then(function (r) {
+        r.students.forEach(function (x) { var s = d.students.filter(function (y) { return y.code === x.code; })[0]; if (s) { s.ticks = x.ticks; s.track = x.track; } });
+        A.sbEdit = {}; A.tdata = null; A.adata = null; A.cdata = null; renderSubjects(); $('#sb-msg').textContent = 'Saved'; toast('Saved', 1500);
+      }).catch(function (e) { $('#sb-msg').textContent = errMsg(e); bt.disabled = false; });
+    };
+    upd();
   }
 
   /* ================= #48 Assign tab: write the Assignments rows from the teacher page (no Sheet needed) ================= */
